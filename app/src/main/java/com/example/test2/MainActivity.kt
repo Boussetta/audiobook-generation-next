@@ -1,0 +1,227 @@
+package com.example.test2
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.test2.ui.theme.Test2Theme
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+
+    private var audioService: AudioService? = null
+    private var isServiceBound by mutableStateOf(false)
+    private var hasAudioPermission by mutableStateOf(false)
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(className: ComponentName, service: IBinder) {
+            val binder = service as AudioService.AudioBinder
+            audioService = binder.getService()
+            isServiceBound = true
+            Log.d("MainActivity", "AudioService connected")
+        }
+
+        override fun onServiceDisconnected(arg0: ComponentName) {
+            audioService = null
+            isServiceBound = false
+            Log.d("MainActivity", "AudioService disconnected")
+        }
+    }
+
+    private val requestPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted: Boolean ->
+            if (isGranted) {
+                Log.d("MainActivity", "Audio permission granted")
+                hasAudioPermission = true
+            } else {
+                Log.e("MainActivity", "Audio permission denied")
+                hasAudioPermission = false
+            }
+        }
+
+    private fun checkAndRequestAudioPermission() {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        when {
+            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED -> {
+                Log.d("MainActivity", "Audio permission already granted")
+                hasAudioPermission = true
+            }
+            shouldShowRequestPermissionRationale(permission) -> {
+                Log.d("MainActivity", "Showing permission rationale, then requesting")
+                requestPermissionLauncher.launch(permission)
+            }
+            else -> {
+                Log.d("MainActivity", "Requesting audio permission")
+                requestPermissionLauncher.launch(permission)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        checkAndRequestAudioPermission() 
+
+        setContent {
+            Test2Theme {
+                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    AudioPlayerControls(
+                        modifier = Modifier.padding(innerPadding),
+                        audioService = audioService,
+                        isServiceBound = isServiceBound,
+                        hasAudioPermission = hasAudioPermission,
+                        onRequestPermission = { checkAndRequestAudioPermission() }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Intent(this, AudioService::class.java).also { intent ->
+            bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        }
+        Log.d("MainActivity", "Attempting to bind AudioService")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isServiceBound) {
+            unbindService(connection)
+            isServiceBound = false
+            Log.d("MainActivity", "AudioService unbound")
+        }
+    }
+}
+
+@Composable
+fun AudioPlayerControls(
+    modifier: Modifier = Modifier,
+    audioService: AudioService?,
+    isServiceBound: Boolean,
+    hasAudioPermission: Boolean,
+    onRequestPermission: () -> Unit
+) {
+    val context = LocalContext.current
+    // IMPORTANT: This path is a placeholder!
+    // You MUST replace this with an actual path to an audio file on your test device/emulator
+    // that the app has permission to access.
+    // For example, after getting READ_MEDIA_AUDIO, it could be a file in the Music directory.
+    val sampleAudioPath = "/sdcard/Music/test_audio.mp3" 
+
+    var currentPlaybackPosition by remember { mutableStateOf(0) }
+    var totalDuration by remember { mutableStateOf(0) }
+    var isPlayingState by remember { mutableStateOf(audioService?.isPlaying ?: false) }
+
+    LaunchedEffect(audioService?.isPlaying) {
+        isPlayingState = audioService?.isPlaying ?: false
+    }
+
+    LaunchedEffect(isServiceBound, isPlayingState) {
+        while (isServiceBound && isPlayingState && audioService != null) {
+            currentPlaybackPosition = audioService.currentPosition
+            totalDuration = audioService.duration
+            delay(1000) 
+        }
+        if(isServiceBound && audioService != null && !isPlayingState) {
+            currentPlaybackPosition = audioService.currentPosition
+            totalDuration = audioService.duration
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(text = if (isServiceBound) "Audio Service Connected" else "Audio Service Disconnected")
+        Text(text = if (hasAudioPermission) "Audio Permission Granted" else "Audio Permission Needed")
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (!hasAudioPermission) {
+            Button(onClick = onRequestPermission) {
+                Text("Grant Audio Permission")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (isServiceBound && audioService != null && hasAudioPermission) {
+            Button(onClick = {
+                if (audioService.isPlaying) {
+                    audioService.pauseAudio()
+                } else {
+                    // Ensure you have placed an audio file at sampleAudioPath
+                    // and that the app has permission to read it.
+                    Log.d("AudioPlayerControls", "Attempting to play: $sampleAudioPath")
+                    val playIntent = Intent(context, AudioService::class.java).apply {
+                        action = AudioService.ACTION_PLAY
+                        putExtra(AudioService.EXTRA_AUDIO_FILE, sampleAudioPath)
+                    }
+                    context.startService(playIntent)
+                }
+                // Optimistically update UI, will be confirmed by LaunchedEffect
+                 isPlayingState = !audioService.isPlaying 
+            }) {
+                Text(if (isPlayingState) "Pause" else "Play")
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(text = "Status: ${if (isPlayingState) "Playing" else "Paused/Stopped"}")
+            Text(text = "File: ${audioService.audioFile ?: "None"}") 
+            Text(text = "Position: ${formatTime(currentPlaybackPosition)} / ${formatTime(totalDuration)}")
+
+        } else if (!hasAudioPermission) {
+            Text("Please grant audio permission to use the player.")
+        } else {
+            Text("Waiting for service to connect or for permissions...")
+        }
+    }
+}
+
+fun formatTime(ms: Int): String {
+    val totalSeconds = ms / 1000
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return String.format("%02d:%02d", minutes, seconds)
+}
+
+@Preview(showBackground = true)
+@Composable
+fun DefaultPreview() {
+    Test2Theme {
+        AudioPlayerControls(
+            audioService = null,
+            isServiceBound = false,
+            hasAudioPermission = true,
+            onRequestPermission = {}
+        )
+    }
+}

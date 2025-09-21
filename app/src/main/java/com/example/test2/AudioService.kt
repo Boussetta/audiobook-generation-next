@@ -1,0 +1,142 @@
+package com.example.test2
+
+import android.app.Service
+import android.content.Intent
+import android.media.MediaPlayer
+import android.os.Binder
+import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
+import java.io.IOException
+
+class AudioService : Service(), MediaPlayer.OnPreparedListener, MediaPlayer.OnErrorListener, MediaPlayer.OnCompletionListener {
+
+    private var mediaPlayer: MediaPlayer? = null
+    private val binder = AudioBinder()
+    var audioFile: String? = null // Path to the audio file - Made public
+
+    companion object {
+        const val ACTION_PLAY = "com.example.test2.ACTION_PLAY"
+        const val ACTION_PAUSE = "com.example.test2.ACTION_PAUSE"
+        const val ACTION_STOP = "com.example.test2.ACTION_STOP" // Optional: if you need a stop action
+        const val EXTRA_AUDIO_FILE = "com.example.test2.EXTRA_AUDIO_FILE"
+    }
+
+    inner class AudioBinder : Binder() {
+        fun getService(): AudioService = this@AudioService
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        mediaPlayer = MediaPlayer().apply {
+            setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+            setOnPreparedListener(this@AudioService)
+            setOnErrorListener(this@AudioService)
+            setOnCompletionListener(this@AudioService)
+        }
+        // TODO: Initialize notification for foreground service
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        Log.d("AudioService", "onStartCommand received action: $action")
+        when (action) {
+            ACTION_PLAY -> {
+                intent.getStringExtra(EXTRA_AUDIO_FILE)?.let {
+                    audioFile = it // Now accessible and assignable
+                    playAudio()
+                } ?: Log.e("AudioService", "Audio file path missing for PLAY action")
+            }
+            ACTION_PAUSE -> pauseAudio()
+            // ACTION_STOP -> stopAudio()
+        }
+        return START_NOT_STICKY // Or START_STICKY depending on desired behavior
+    }
+
+    fun playAudio(filePath: String? = null) {
+        filePath?.let {
+            audioFile = it
+        }
+        if (audioFile == null) {
+            Log.e("AudioService", "Audio file path is null, cannot play.")
+            return
+        }
+
+        mediaPlayer?.apply {
+            if (isPlaying) {
+                // Already playing this or another file, decide behavior.
+                // For simplicity, let's allow restarting with the new file or current one.
+                // If you want to prevent playing if already playing, return here.
+            }
+            try {
+                reset()
+                setDataSource(audioFile)
+                prepareAsync() // Prepares the media player in the background
+                Log.d("AudioService", "MediaPlayer preparing: $audioFile")
+            } catch (e: IOException) {
+                Log.e("AudioService", "Error setting data source", e)
+                // TODO: Handle error (e.g., notify UI)
+            }
+        }
+    }
+
+    fun pauseAudio() {
+        mediaPlayer?.takeIf { it.isPlaying }?.pause()
+        Log.d("AudioService", "MediaPlayer paused")
+        // TODO: Update notification and stop foreground if necessary
+    }
+
+    fun resumeAudio() {
+        mediaPlayer?.takeIf { !it.isPlaying }?.start()
+        Log.d("AudioService", "MediaPlayer resumed")
+        // TODO: Update notification
+    }
+
+    fun seekTo(position: Int) {
+        mediaPlayer?.seekTo(position)
+    }
+
+    val isPlaying: Boolean
+        get() = mediaPlayer?.isPlaying ?: false
+
+    val currentPosition: Int
+        get() = mediaPlayer?.currentPosition ?: 0
+
+    val duration: Int
+        get() = mediaPlayer?.duration ?: 0
+
+
+    override fun onBind(intent: Intent): IBinder = binder
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mediaPlayer?.release()
+        mediaPlayer = null
+        Log.d("AudioService", "AudioService destroyed")
+        // TODO: Stop foreground service and remove notification
+    }
+
+    // MediaPlayer Listeners
+    override fun onPrepared(mp: MediaPlayer?) {
+        mp?.start()
+        Log.d("AudioService", "MediaPlayer prepared and started")
+        // TODO: Notify UI about playback started, update notification
+        // TODO: Start foreground service with notification here
+    }
+
+    override fun onCompletion(mp: MediaPlayer?) {
+        Log.d("AudioService", "MediaPlayer playback completed")
+        // TODO: Notify UI, handle playback completion (e.g., play next, stop service)
+        // TODO: Potentially stop foreground service
+    }
+
+    override fun onError(mp: MediaPlayer?, what: Int, extra: Int): Boolean {
+        Log.e("AudioService", "MediaPlayer error: what $what, extra $extra")
+        // TODO: Notify UI about error, reset MediaPlayer
+        return true // Indicates we've handled the error
+    }
+}

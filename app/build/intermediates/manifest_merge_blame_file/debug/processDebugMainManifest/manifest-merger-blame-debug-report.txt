@@ -1,0 +1,194 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.example.test2"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="24"
+9        android:targetSdkVersion="36" />
+10
+11    <!-- Permissions for audio playback and foreground service -->
+12    <uses-permission android:name="android.permission.WAKE_LOCK" />
+12-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:6:5-68
+12-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:6:22-65
+13    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+13-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:7:5-77
+13-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:7:22-74
+14    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" /> <!-- Required for Android 14+ if targeting SDK 34+ -->
+14-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:8:5-92
+14-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:8:22-89
+15
+16
+17    <!--
+18         If you plan to load audio files from shared storage on older devices,
+19         or on newer devices with appropriate runtime requests.
+20         For Android 10 (API 29) and above, consider Scoped Storage or MediaStore API.
+21         For Android 13 (API 33) and above, use READ_MEDIA_AUDIO.
+22    -->
+23    <uses-permission
+23-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:14:5-107
+24        android:name="android.permission.READ_EXTERNAL_STORAGE"
+24-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:14:22-77
+25        android:maxSdkVersion="32" />
+25-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:14:78-104
+26    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+26-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:15:5-75
+26-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:15:22-72
+27
+28    <permission
+28-->[androidx.core:core:1.17.0] C:\Users\bacht\.gradle\caches\8.13\transforms\44865421fda752ef34c414aa00016f6f\transformed\core-1.17.0\AndroidManifest.xml:22:5-24:47
+29        android:name="com.example.test2.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+29-->[androidx.core:core:1.17.0] C:\Users\bacht\.gradle\caches\8.13\transforms\44865421fda752ef34c414aa00016f6f\transformed\core-1.17.0\AndroidManifest.xml:23:9-81
+30        android:protectionLevel="signature" />
+30-->[androidx.core:core:1.17.0] C:\Users\bacht\.gradle\caches\8.13\transforms\44865421fda752ef34c414aa00016f6f\transformed\core-1.17.0\AndroidManifest.xml:24:9-44
+31
+32    <uses-permission android:name="com.example.test2.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+32-->[androidx.core:core:1.17.0] C:\Users\bacht\.gradle\caches\8.13\transforms\44865421fda752ef34c414aa00016f6f\transformed\core-1.17.0\AndroidManifest.xml:26:5-97
+32-->[androidx.core:core:1.17.0] C:\Users\bacht\.gradle\caches\8.13\transforms\44865421fda752ef34c414aa00016f6f\transformed\core-1.17.0\AndroidManifest.xml:26:22-94
+33
+34    <application
+34-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:18:5-50:19
+35        android:allowBackup="true"
+35-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:19:9-35
+36        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+36-->[androidx.core:core:1.17.0] C:\Users\bacht\.gradle\caches\8.13\transforms\44865421fda752ef34c414aa00016f6f\transformed\core-1.17.0\AndroidManifest.xml:28:18-86
+37        android:dataExtractionRules="@xml/data_extraction_rules"
+37-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:20:9-65
+38        android:debuggable="true"
+39        android:extractNativeLibs="false"
+40        android:fullBackupContent="@xml/backup_rules"
+40-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:21:9-54
+41        android:icon="@mipmap/ic_launcher"
+41-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:22:9-43
+42        android:label="@string/app_name"
+42-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:23:9-41
+43        android:roundIcon="@mipmap/ic_launcher_round"
+43-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:24:9-54
+44        android:supportsRtl="true"
+44-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:25:9-35
+45        android:testOnly="true"
+46        android:theme="@style/Theme.Test2" > <!-- Adjusted targetApi for FOREGROUND_SERVICE_MEDIA_PLAYBACK -->
+46-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:26:9-43
+47        <activity
+47-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:28:9-37:20
+48            android:name="com.example.test2.MainActivity"
+48-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:29:13-41
+49            android:exported="true"
+49-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:30:13-36
+50            android:label="@string/app_name"
+50-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:31:13-45
+51            android:theme="@style/Theme.Test2" >
+51-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:32:13-47
+52            <intent-filter>
+52-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:33:13-36:29
+53                <action android:name="android.intent.action.MAIN" />
+53-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:34:17-69
+53-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:34:25-66
+54
+55                <category android:name="android.intent.category.LAUNCHER" />
+55-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:35:17-77
+55-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:35:27-74
+56            </intent-filter>
+57        </activity>
+58
+59        <!-- Declare the AudioService -->
+60        <service
+60-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:40:9-43:40
+61            android:name="com.example.test2.AudioService"
+61-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:41:13-41
+62            android:enabled="true"
+62-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:42:13-35
+63            android:exported="false" />
+63-->C:\Users\bacht\AndroidStudioProjects\test2\app\src\main\AndroidManifest.xml:43:13-37
+64        <!--
+65                 If you need the service to be accessible by other apps, set exported to true,
+66                 but for a background audio player typically controlled by its own app, false is safer.
+67        -->
+68        <!--
+69                 For Android 12 (API 31) and above, you might need to specify foregroundServiceType if
+70                 you start the foreground service with a notification immediately upon service creation.
+71                 android:foregroundServiceType="mediaPlayback"
+72        -->
+73
+74        <activity
+74-->[androidx.compose.ui:ui-tooling-android:1.6.6] C:\Users\bacht\.gradle\caches\8.13\transforms\b3841869a457f86b0b76fb2770f7ed5a\transformed\ui-tooling-release\AndroidManifest.xml:23:9-25:39
+75            android:name="androidx.compose.ui.tooling.PreviewActivity"
+75-->[androidx.compose.ui:ui-tooling-android:1.6.6] C:\Users\bacht\.gradle\caches\8.13\transforms\b3841869a457f86b0b76fb2770f7ed5a\transformed\ui-tooling-release\AndroidManifest.xml:24:13-71
+76            android:exported="true" />
+76-->[androidx.compose.ui:ui-tooling-android:1.6.6] C:\Users\bacht\.gradle\caches\8.13\transforms\b3841869a457f86b0b76fb2770f7ed5a\transformed\ui-tooling-release\AndroidManifest.xml:25:13-36
+77        <activity
+77-->[androidx.compose.ui:ui-test-manifest:1.6.6] C:\Users\bacht\.gradle\caches\8.13\transforms\a6a1463a58ad994962615f3c88a94b6f\transformed\ui-test-manifest-1.6.6\AndroidManifest.xml:23:9-25:39
+78            android:name="androidx.activity.ComponentActivity"
+78-->[androidx.compose.ui:ui-test-manifest:1.6.6] C:\Users\bacht\.gradle\caches\8.13\transforms\a6a1463a58ad994962615f3c88a94b6f\transformed\ui-test-manifest-1.6.6\AndroidManifest.xml:24:13-63
+79            android:exported="true" />
+79-->[androidx.compose.ui:ui-test-manifest:1.6.6] C:\Users\bacht\.gradle\caches\8.13\transforms\a6a1463a58ad994962615f3c88a94b6f\transformed\ui-test-manifest-1.6.6\AndroidManifest.xml:25:13-36
+80
+81        <provider
+81-->[androidx.emoji2:emoji2:1.3.0] C:\Users\bacht\.gradle\caches\8.13\transforms\f1480c0cfdb9d926f08feb4690716da2\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
+82            android:name="androidx.startup.InitializationProvider"
+82-->[androidx.emoji2:emoji2:1.3.0] C:\Users\bacht\.gradle\caches\8.13\transforms\f1480c0cfdb9d926f08feb4690716da2\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
+83            android:authorities="com.example.test2.androidx-startup"
+83-->[androidx.emoji2:emoji2:1.3.0] C:\Users\bacht\.gradle\caches\8.13\transforms\f1480c0cfdb9d926f08feb4690716da2\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
+84            android:exported="false" >
+84-->[androidx.emoji2:emoji2:1.3.0] C:\Users\bacht\.gradle\caches\8.13\transforms\f1480c0cfdb9d926f08feb4690716da2\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
+85            <meta-data
+85-->[androidx.emoji2:emoji2:1.3.0] C:\Users\bacht\.gradle\caches\8.13\transforms\f1480c0cfdb9d926f08feb4690716da2\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
+86                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+86-->[androidx.emoji2:emoji2:1.3.0] C:\Users\bacht\.gradle\caches\8.13\transforms\f1480c0cfdb9d926f08feb4690716da2\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
+87                android:value="androidx.startup" />
+87-->[androidx.emoji2:emoji2:1.3.0] C:\Users\bacht\.gradle\caches\8.13\transforms\f1480c0cfdb9d926f08feb4690716da2\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
+88            <meta-data
+88-->[androidx.lifecycle:lifecycle-process:2.9.2] C:\Users\bacht\.gradle\caches\8.13\transforms\37ddeacca93c02b1255d4858c2feb8e8\transformed\lifecycle-process-2.9.2\AndroidManifest.xml:29:13-31:52
+89                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+89-->[androidx.lifecycle:lifecycle-process:2.9.2] C:\Users\bacht\.gradle\caches\8.13\transforms\37ddeacca93c02b1255d4858c2feb8e8\transformed\lifecycle-process-2.9.2\AndroidManifest.xml:30:17-78
+90                android:value="androidx.startup" />
+90-->[androidx.lifecycle:lifecycle-process:2.9.2] C:\Users\bacht\.gradle\caches\8.13\transforms\37ddeacca93c02b1255d4858c2feb8e8\transformed\lifecycle-process-2.9.2\AndroidManifest.xml:31:17-49
+91            <meta-data
+91-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:29:13-31:52
+92                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+92-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:30:17-85
+93                android:value="androidx.startup" />
+93-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:31:17-49
+94        </provider>
+95
+96        <receiver
+96-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:34:9-52:20
+97            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+97-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:35:13-76
+98            android:directBootAware="false"
+98-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:36:13-44
+99            android:enabled="true"
+99-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:37:13-35
+100            android:exported="true"
+100-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:38:13-36
+101            android:permission="android.permission.DUMP" >
+101-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:39:13-57
+102            <intent-filter>
+102-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:40:13-42:29
+103                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+103-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:17-91
+103-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:25-88
+104            </intent-filter>
+105            <intent-filter>
+105-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:43:13-45:29
+106                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+106-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:17-85
+106-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:25-82
+107            </intent-filter>
+108            <intent-filter>
+108-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:46:13-48:29
+109                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+109-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:17-88
+109-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:25-85
+110            </intent-filter>
+111            <intent-filter>
+111-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:49:13-51:29
+112                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+112-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:17-95
+112-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\bacht\.gradle\caches\8.13\transforms\e7ac75ecd37e60ee8a232b3e002ca31d\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:25-92
+113            </intent-filter>
+114        </receiver>
+115    </application>
+116
+117</manifest>
