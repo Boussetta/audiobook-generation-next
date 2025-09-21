@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Permissions for audio playback and foreground service -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" /> <!-- Required for Android 14+ if targeting SDK 34+ -->
+
+    <!-- If you plan to load audio files from shared storage on older devices,
+         or on newer devices with appropriate runtime requests.
+         For Android 10 (API 29) and above, consider Scoped Storage or MediaStore API.
+         For Android 13 (API 33) and above, use READ_MEDIA_AUDIO. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Test2"
+        tools:targetApi="34"> <!-- Adjusted targetApi for FOREGROUND_SERVICE_MEDIA_PLAYBACK -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Test2">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Declare the AudioService -->
+        <service
+            android:name=".AudioService"
+            android:enabled="true"
+            android:exported="false" />
+            <!-- If you need the service to be accessible by other apps, set exported to true,
+                 but for a background audio player typically controlled by its own app, false is safer. -->
+            <!-- For Android 12 (API 31) and above, you might need to specify foregroundServiceType if
+                 you start the foreground service with a notification immediately upon service creation.
+                 android:foregroundServiceType="mediaPlayback" -->
+
+    </application>
+
+</manifest>
