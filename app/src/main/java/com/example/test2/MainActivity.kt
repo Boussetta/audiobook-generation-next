@@ -225,7 +225,7 @@ fun AudiobookPlayer(
                     }
                 }
             }
-        }
+    
 
             if (isServiceBound && audioService != null && hasAudioPermission) {
                 // Book Cover
@@ -277,7 +277,7 @@ fun AudiobookPlayer(
                             }
                         }
                     }
-                    context.startService(playIntent)
+                    
                 }
 
                 Spacer(modifier = Modifier.height(32.dp))
@@ -588,11 +588,16 @@ fun formatTime(ms: Int): String {
 @Composable
 fun DefaultPreview() {
     Test2Theme {
-        AudioPlayerControls(
-            audioService = null,
-            isServiceBound = false,
-            hasAudioPermission = true,
-            onRequestPermission = {}
-        )
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.White
+        ) {
+            AudiobookPlayer(
+                audioService = null,
+                isServiceBound = false,
+                hasAudioPermission = true,
+                onRequestPermission = {}
+            )
+        }
     }
 }
