@@ -269,29 +269,30 @@ class AudioService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        mediaPlayer?.release()
-        mediaPlayer = null
-        Log.d("AudioService", "AudioService destroyed")
-        // TODO: Stop foreground service and remove notification
-    }
+        
 
-    // MediaPlayer Listeners
-    override fun onPrepared(mp: MediaPlayer?) {
-        mp?.start()
-        Log.d("AudioService", "MediaPlayer prepared and started")
-        // TODO: Notify UI about playback started, update notification
-        // TODO: Start foreground service with notification here
-    }
+        // Release audio focus
+        releaseAudioFocus()
 
-    override fun onCompletion(mp: MediaPlayer?) {
-        Log.d("AudioService", "MediaPlayer playback completed")
-        // TODO: Notify UI, handle playback completion (e.g., play next, stop service)
-        // TODO: Potentially stop foreground service
-    }
+        vlcMediaPlayer?.apply {
+            stop()
+            setEventListener(null)
+            release()
+        }
+        vlcMediaPlayer = null
 
-    override fun onError(mp: MediaPlayer?, what: Int, extra: Int): Boolean {
-        Log.e("AudioService", "MediaPlayer error: what $what, extra $extra")
-        // TODO: Notify UI about error, reset MediaPlayer
-        return true // Indicates we've handled the error
+        // Close AFD when service is destroyed
+        currentAfd?.let {
+            try {
+                it.close()
+            } catch (ioe: IOException) {
+                Log.e("AudioService", "Error closing AssetFileDescriptor on destroy", ioe)
+            }
+        }
+        currentAfd = null
+
+        libVLC?.release()
+        libVLC = null
+        Log.d("AudioService", "AudioService destroyed, LibVLC resources released")
     }
 }
