@@ -194,9 +194,36 @@ fun AudiobookPlayer(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
-        if (!hasAudioPermission) {
-            Button(onClick = onRequestPermission) {
-                Text("Grant Audio Permission")
+            if (!hasAudioPermission) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFF5F5F5)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Audio Permission Required",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                            color = Color.Black
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = onRequestPermission,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.Black
+                            )
+                        ) {
+                            Text("Grant Permission", color = Color.White)
+                        }
+                    }
+                }
             }
         }
 
