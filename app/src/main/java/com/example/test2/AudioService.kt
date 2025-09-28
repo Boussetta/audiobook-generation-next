@@ -85,6 +85,54 @@ class AudioService : Service() {
         fun getService(): AudioService = this@AudioService
     }
 
+    private val vlcPlayerListener = VLCMediaPlayer.EventListener { event ->
+        when (event.type) {
+            VLCMediaPlayer.Event.Playing -> {
+
+                vlcMediaPlayer?.volume = 100 // Ensure volume is set
+                Log.d("AudioService", "VLC Event: Playing - Current Volume after trying to set again: ${vlcMediaPlayer?.volume}")
+            }
+            VLCMediaPlayer.Event.Paused -> {
+                Log.d("AudioService", "VLC Event: Paused")
+            }
+            VLCMediaPlayer.Event.Stopped -> {
+                Log.d("AudioService", "VLC Event: Stopped")
+            }
+            VLCMediaPlayer.Event.EndReached -> {
+                Log.d("AudioService", "VLC Event: EndReached (Playback finished)")
+            }
+            VLCMediaPlayer.Event.EncounteredError -> {
+                Log.e("AudioService", "VLC Event: EncounteredError")
+            }
+            VLCMediaPlayer.Event.Opening -> {
+                Log.d("AudioService", "VLC Event: Opening")
+            }
+            VLCMediaPlayer.Event.Buffering -> {
+                Log.d("AudioService", "VLC Event: Buffering - ${event.buffering}")
+            }
+            VLCMediaPlayer.Event.LengthChanged -> {
+                actualDuration = event.lengthChanged.toInt()
+                vlcMediaPlayer?.volume = 100 // Also ensure volume when length is known
+                Log.d("AudioService", "VLC Event: LengthChanged - New duration: $actualDuration ms - Current Volume: ${vlcMediaPlayer?.volume}")
+            }
+            VLCMediaPlayer.Event.TimeChanged -> {
+                // Log.d("AudioService", "VLC Event: TimeChanged - ${event.timeChanged} ms")
+            }
+            VLCMediaPlayer.Event.MediaChanged -> {
+                Log.d("AudioService", "VLC Event: MediaChanged")
+            }
+            VLCMediaPlayer.Event.ESAdded -> {
+                Log.d("AudioService", "VLC Event: ESAdded - Track added")
+            }
+            VLCMediaPlayer.Event.ESDeleted -> {
+                Log.d("AudioService", "VLC Event: ESDeleted - Track deleted")
+            }
+            else -> {
+                Log.d("AudioService", "VLC Event: ${event.type}")
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         mediaPlayer = MediaPlayer().apply {
