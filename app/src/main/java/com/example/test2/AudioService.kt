@@ -240,36 +240,32 @@ class AudioService : Service() {
     }
 
     fun pauseAudio() {
-        mediaPlayer?.takeIf { it.isPlaying }?.pause()
-        Log.d("AudioService", "MediaPlayer paused")
-        // TODO: Update notification and stop foreground if necessary
+        vlcMediaPlayer?.takeIf { it.isPlaying }?.pause()
+        Log.d("AudioService", "LibVLC MediaPlayer paused")
     }
 
     fun resumeAudio() {
-        mediaPlayer?.takeIf { !it.isPlaying }?.start()
-        Log.d("AudioService", "MediaPlayer resumed")
-        // TODO: Update notification
+        vlcMediaPlayer?.takeIf { !it.isPlaying && it.hasMedia() }?.play()
+        Log.d("AudioService", "LibVLC MediaPlayer resumed")
     }
 
     fun seekTo(position: Int) {
-        mediaPlayer?.seekTo(position)
+        vlcMediaPlayer?.time = position.toLong()
     }
 
     val isPlaying: Boolean
-        get() = mediaPlayer?.isPlaying ?: false
+        get() = vlcMediaPlayer?.isPlaying ?: false
 
     val currentPosition: Int
-        get() = mediaPlayer?.currentPosition ?: 0
+        get() = vlcMediaPlayer?.time?.toInt() ?: 0
 
     val duration: Int
-        get() = mediaPlayer?.duration ?: 0
+        get() = actualDuration
 
 
     override fun onBind(intent: Intent): IBinder = binder
 
-    override fun onUnbind(intent: Intent?): Boolean {
-        return super.onUnbind(intent)
-    }
+    
 
     override fun onDestroy() {
         super.onDestroy()
