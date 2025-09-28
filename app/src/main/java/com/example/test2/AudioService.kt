@@ -37,6 +37,50 @@ class AudioService : Service() {
         const val EXTRA_AUDIO_FILE = "com.example.test2.EXTRA_AUDIO_FILE"
     }
 
+    private fun requestAudioFocus(): Boolean {
+        audioManager?.let { am ->
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+
+                audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(audioAttributes)
+                    .setAcceptsDelayedFocusGain(true)
+                    .setOnAudioFocusChangeListener { focusChange ->
+                        Log.d("AudioService", "Audio focus changed: $focusChange")
+                    }
+                    .build()
+
+                val result = am.requestAudioFocus(audioFocusRequest!!)
+                Log.d("AudioService", "Audio focus request result: $result")
+                result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            } else {
+                @Suppress("DEPRECATION")
+                val result = am.requestAudioFocus(
+                    { focusChange -> Log.d("AudioService", "Audio focus changed: $focusChange") },
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN
+                )
+                Log.d("AudioService", "Audio focus request result (legacy): $result")
+                result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+        }
+        return false
+    }
+
+    private fun releaseAudioFocus() {
+        audioManager?.let { am ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus { }
+            }
+        }
+    }
+
     inner class AudioBinder : Binder() {
         fun getService(): AudioService = this@AudioService
     }
