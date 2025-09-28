@@ -101,13 +101,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        checkAndRequestAudioPermission() 
+        checkAndRequestAudioPermission()
 
         setContent {
             Test2Theme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    AudioPlayerControls(
-                        modifier = Modifier.padding(innerPadding),
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color.White
+                ) {
+                    AudiobookPlayer(
                         audioService = audioService,
                         isServiceBound = isServiceBound,
                         hasAudioPermission = hasAudioPermission,
@@ -136,8 +138,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AudioPlayerControls(
+fun AudiobookPlayer(
     modifier: Modifier = Modifier,
     audioService: AudioService?,
     isServiceBound: Boolean,
@@ -145,25 +148,32 @@ fun AudioPlayerControls(
     onRequestPermission: () -> Unit
 ) {
     val context = LocalContext.current
-    // IMPORTANT: This path is a placeholder!
-    // You MUST replace this with an actual path to an audio file on your test device/emulator
-    // that the app has permission to access.
-    // For example, after getting READ_MEDIA_AUDIO, it could be a file in the Music directory.
-    val sampleAudioPath = "/sdcard/Music/test_audio.mp3" 
+    
 
     var currentPlaybackPosition by remember { mutableStateOf(0) }
     var totalDuration by remember { mutableStateOf(0) }
     var isPlayingState by remember { mutableStateOf(audioService?.isPlaying ?: false) }
+    var audioFileName by remember { mutableStateOf("Audio File") }
+
+    // Get audio file name from service
+    LaunchedEffect(audioService) {
+        audioService?.let { service ->
+            // You'll need to add a method to your AudioService to get the current file name
+            // audioFileName = service.getCurrentFileName() ?: "Audio File"
+            audioFileName = "michael" // For now, using the file name from R.raw.michael
+        }
+    }
 
     LaunchedEffect(audioService?.isPlaying) {
         isPlayingState = audioService?.isPlaying ?: false
     }
 
+    // Optimized position update - reduced frequency to improve performance
     LaunchedEffect(isServiceBound, isPlayingState) {
         while (isServiceBound && isPlayingState && audioService != null) {
             currentPlaybackPosition = audioService.currentPosition
             totalDuration = audioService.duration
-            delay(1000) 
+            delay(500) // Reduced from 1000ms to 500ms for smoother updates
         }
         if(isServiceBound && audioService != null && !isPlayingState) {
             currentPlaybackPosition = audioService.currentPosition
@@ -174,13 +184,15 @@ fun AudioPlayerControls(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .padding(top = 24.dp) // Add top padding to account for status bar
     ) {
-        Text(text = if (isServiceBound) "Audio Service Connected" else "Audio Service Disconnected")
-        Text(text = if (hasAudioPermission) "Audio Permission Granted" else "Audio Permission Needed")
-        Spacer(modifier = Modifier.height(8.dp))
+        // Main Content - removed TopAppBar
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
 
         if (!hasAudioPermission) {
             Button(onClick = onRequestPermission) {
