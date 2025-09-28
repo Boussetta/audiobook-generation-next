@@ -135,13 +135,20 @@ class AudioService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        mediaPlayer = MediaPlayer().apply {
-            setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
-            setOnPreparedListener(this@AudioService)
-            setOnErrorListener(this@AudioService)
-            setOnCompletionListener(this@AudioService)
+
+        // Initialize AudioManager
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+        val args = ArrayList<String>().apply {
+            add("--aout=android_audiotrack") // Changed from opensles
+            add("--audio-time-stretch")
+
+            add("-vv")
         }
-        // TODO: Initialize notification for foreground service
+        libVLC = LibVLC(this, args)
+        vlcMediaPlayer = VLCMediaPlayer(libVLC)
+        vlcMediaPlayer?.setEventListener(vlcPlayerListener)
+        Log.d("AudioService", "AudioService created, LibVLC initialized with audio options, listener attached.")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -149,40 +156,85 @@ class AudioService : Service() {
         Log.d("AudioService", "onStartCommand received action: $action")
         when (action) {
             ACTION_PLAY -> {
-                intent.getStringExtra(EXTRA_AUDIO_FILE)?.let {
-                    audioFile = it // Now accessible and assignable
+                intent.getStringExtra(EXTRA_AUDIO_FILE)?.let { uriString ->
+                    audioFile = uriString
                     playAudio()
-                } ?: Log.e("AudioService", "Audio file path missing for PLAY action")
+                } ?: Log.e("AudioService", "Audio file URI string missing for PLAY action")
             }
             ACTION_PAUSE -> pauseAudio()
             // ACTION_STOP -> stopAudio()
         }
-        return START_NOT_STICKY // Or START_STICKY depending on desired behavior
+        return START_NOT_STICKY
     }
 
-    fun playAudio(filePath: String? = null) {
-        filePath?.let {
-            audioFile = it
-        }
+    fun playAudio() {
         if (audioFile == null) {
-            Log.e("AudioService", "Audio file path is null, cannot play.")
+            Log.e("AudioService", "Audio file URI string is null, cannot play.")
             return
         }
 
-        mediaPlayer?.apply {
-            if (isPlaying) {
-                // Already playing this or another file, decide behavior.
-                // For simplicity, let's allow restarting with the new file or current one.
-                // If you want to prevent playing if already playing, return here.
+        // Request audio focus first
+        if (!requestAudioFocus()) {
+            Log.e("AudioService", "Failed to gain audio focus, cannot play.")
+            return
+        }
+
+        vlcMediaPlayer?.let { player ->
+            if (player.isPlaying) {
+                player.stop() // Stop previous playback
             }
+
+            // Close previous AFD if it exists
+            currentAfd?.let {
+                try {
+                    it.close()
+                } catch (ioe: IOException) {
+                    Log.e("AudioService", "Error closing previous AssetFileDescriptor", ioe)
+                }
+                currentAfd = null
+            }
+
             try {
-                reset()
-                setDataSource(audioFile)
-                prepareAsync() // Prepares the media player in the background
-                Log.d("AudioService", "MediaPlayer preparing: $audioFile")
-            } catch (e: IOException) {
-                Log.e("AudioService", "Error setting data source", e)
-                // TODO: Handle error (e.g., notify UI)
+                val mediaUri = Uri.parse(audioFile)
+                val resourceIdStr = mediaUri.lastPathSegment
+                if (resourceIdStr == null) {
+                    Log.e("AudioService", "Could not extract resource ID from URI: $mediaUri")
+                    return@let
+                }
+                val resourceId = resourceIdStr.toInt()
+
+                Log.d("AudioService", "Attempting to open AFD for resource ID: $resourceId from URI: $mediaUri")
+                currentAfd = resources.openRawResourceFd(resourceId)
+                if (currentAfd == null) {
+                    Log.e("AudioService", "AssetFileDescriptor is null for resource ID: $resourceId (URI: $mediaUri)")
+                    return@let
+                }
+
+                Log.d("AudioService", "AFD created successfully - Length: ${currentAfd!!.length}, StartOffset: ${currentAfd!!.startOffset}")
+
+                val media = Media(libVLC, currentAfd)
+                player.media = media
+                media.release()
+
+                // Ensure audio is enabled and volume is set
+                player.setVolume(70) // Set volume to maximum
+
+                Log.d("AudioService", "Current device volume: ${audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}")
+
+                Log.d("AudioService", "LibVLC MediaPlayer attempting to play with AFD for resource ID: $resourceId (URI: $mediaUri)")
+                Log.d("AudioService", "Player state before play - hasMedia: ${player.hasMedia()}")
+                player.play()
+
+                // Check state after play call
+                Thread.sleep(70) // Give it a moment
+                Log.d("AudioService", "Player state after play - isPlaying: ${player.isPlaying}, hasMedia: ${player.hasMedia()}")
+
+            } catch (e: Resources.NotFoundException) {
+                Log.e("AudioService", "Resource not found for URI: $audioFile", e)
+            } catch (e: NumberFormatException) {
+                Log.e("AudioService", "Could not parse resource ID from URI: $audioFile", e)
+            } catch (e: Exception) {
+                Log.e("AudioService", "Error setting media source with AFD for URI: $audioFile", e)
             }
         }
     }
