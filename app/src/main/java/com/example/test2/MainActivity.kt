@@ -227,36 +227,352 @@ fun AudiobookPlayer(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+            if (isServiceBound && audioService != null && hasAudioPermission) {
+                // Book Cover
+                Card(
+                    modifier = Modifier
+                        .size(280.dp, 350.dp)
+                        .shadow(12.dp, RoundedCornerShape(16.dp)),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFE8742F) // Orange background like the reference
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            // Display audio file name instead of "COMEDY LESSONS"
+                            Text(
+                                text = audioFileName.uppercase().replace("_", " "),
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 36.sp
+                            )
 
-        if (isServiceBound && audioService != null && hasAudioPermission) {
-            Button(onClick = {
-                if (audioService.isPlaying) {
-                    audioService.pauseAudio()
-                } else {
-                    // Ensure you have placed an audio file at sampleAudioPath
-                    // and that the app has permission to read it.
-                    Log.d("AudioPlayerControls", "Attempting to play: $sampleAudioPath")
-                    val playIntent = Intent(context, AudioService::class.java).apply {
-                        action = AudioService.ACTION_PLAY
-                        putExtra(AudioService.EXTRA_AUDIO_FILE, sampleAudioPath)
+                            Spacer(modifier = Modifier.height(24.dp))
+
+                            // Person illustration placeholder
+                            Box(
+                                modifier = Modifier
+                                    .size(120.dp)
+                                    .background(
+                                        Color.White.copy(alpha = 0.2f),
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(60.dp),
+                                    tint = Color.White
+                                )
+                            }
+                        }
                     }
                     context.startService(playIntent)
                 }
-                // Optimistically update UI, will be confirmed by LaunchedEffect
-                 isPlayingState = !audioService.isPlaying 
-            }) {
-                Text(if (isPlayingState) "Pause" else "Play")
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(text = "Status: ${if (isPlayingState) "Playing" else "Paused/Stopped"}")
-            Text(text = "File: ${audioService.audioFile ?: "None"}") 
-            Text(text = "Position: ${formatTime(currentPlaybackPosition)} / ${formatTime(totalDuration)}")
 
-        } else if (!hasAudioPermission) {
-            Text("Please grant audio permission to use the player.")
-        } else {
-            Text("Waiting for service to connect or for permissions...")
+                Spacer(modifier = Modifier.height(32.dp))
+
+                // Episode Title - using audio file name
+                Text(
+                    text = audioFileName.replace("_", " ").split(" ")
+                        .joinToString(" ") { it.replaceFirstChar { char -> char.uppercase() } },
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "akrem bachta",
+                    fontSize = 14.sp,
+                    color = Color.Gray,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                // Audio Waveform Visualization
+                AudioWaveform(
+                    isPlaying = isPlayingState,
+                    progress = if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(80.dp)
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Time Progress
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = formatTime(currentPlaybackPosition),
+                        fontSize = 12.sp,
+                        color = Color.Gray
+                    )
+                    Text(
+                        text = formatTime(totalDuration),
+                        fontSize = 12.sp,
+                        color = Color.Gray
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                // Control Buttons
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Skip backward 10s (with text label)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        IconButton(
+                            onClick = {
+                                val newPosition = (currentPlaybackPosition - 10000).coerceAtLeast(0)
+                                audioService.seekTo(newPosition)
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Skip back 10 seconds",
+                                tint = Color.Black,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .graphicsLayer(scaleX = -1f) // Flip horizontally
+                            )
+                        }
+                        Text(
+                            text = "10s",
+                            fontSize = 12.sp,
+                            color = Color.Gray,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Play/Pause Button
+                    FloatingActionButton(
+                        onClick = {
+                            if (audioService.isPlaying) {
+                                audioService.pauseAudio()
+                            } else {
+                                // Check if audio is already prepared, if so just resume
+                                if (audioService.duration > 0) {
+                                    // Audio is already loaded, just resume
+                                    audioService.resumeAudio()
+                                } else {
+                                    // No audio loaded, load and play from start
+                                    val rawAudioUri = Uri.parse("android.resource://${context.packageName}/${R.raw.michael}")
+                                    Log.d("AudioPlayerControls", "Attempting to play URI: ${rawAudioUri.toString()}")
+                                    val playIntent = Intent(context, AudioService::class.java).apply {
+                                        action = AudioService.ACTION_PLAY
+                                        putExtra(AudioService.EXTRA_AUDIO_FILE, rawAudioUri.toString())
+                                    }
+                                    context.startService(playIntent)
+                                }
+                            }
+                            isPlayingState = !audioService.isPlaying
+                        },
+                        modifier = Modifier.size(72.dp),
+                        containerColor = Color.Black,
+                        contentColor = Color.White
+                    ) {
+                        Icon(
+                            imageVector = if (isPlayingState) Icons.Filled.Clear else Icons.Filled.PlayArrow,
+                            contentDescription = if (isPlayingState) "Pause" else "Play",
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+
+                    // Fast forward 10s (with text label)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        IconButton(
+                            onClick = {
+                                val newPosition = (currentPlaybackPosition + 10000).coerceAtMost(totalDuration)
+                                audioService.seekTo(newPosition)
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Skip forward 10 seconds",
+                                tint = Color.Black,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Text(
+                            text = "10s",
+                            fontSize = 12.sp,
+                            color = Color.Gray,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // About section with dummy data
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "About this episode",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.Black,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFFF8F9FA)
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text(
+                                text = "Episode Description",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.Black,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+
+                            Text(
+                                text = "Join us for an engaging discussion about comedy, storytelling, and the art of making people laugh. In this episode, we explore different comedic techniques, timing, and how humor can be used as a powerful tool for connection and communication.",
+                                fontSize = 13.sp,
+                                color = Color(0xFF666666),
+                                lineHeight = 18.sp
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Duration",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.Gray
+                                    )
+                                    Text(
+                                        text = formatTime(totalDuration),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.Black
+                                    )
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    Text(
+                                        text = "Release Date",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.Gray
+                                    )
+                                    Text(
+                                        text = "Sept 19, 2025",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.Black
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (!hasAudioPermission) {
+                // Permission UI already shown above
+            } else {
+                // Loading state
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color.Black
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Loading...",
+                            color = Color.Gray
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AudioWaveform(
+    isPlaying: Boolean,
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    val animatedValues = remember { List(50) { mutableStateOf(Random.nextFloat()) } }
+
+    // Optimized animation - reduced frequency to improve performance
+    LaunchedEffect(isPlaying) {
+        while (isPlaying) {
+            animatedValues.forEach { value ->
+                value.value = Random.nextFloat()
+            }
+            delay(200)
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val barWidth = size.width / animatedValues.size
+        val progressWidth = size.width * progress
+
+        animatedValues.forEachIndexed { index, animatedValue ->
+            val barHeight = if (isPlaying) {
+                (animatedValue.value * 0.7f + 0.3f) * size.height
+            } else {
+                // Ensure all literals are floats (e.g., 0.3f) and sin input is float
+                (sin(index * 0.3f) * 0.3f + 0.5f) * size.height * 0.6f
+            }
+
+            val x = index * barWidth + barWidth / 2
+            val isInProgress = x <= progressWidth
+
+            drawLine(
+                color = if (isInProgress) Color(0xFF4CAF50) else Color(0xFFE0E0E0),
+                start = Offset(x, size.height / 2f - barHeight / 2f), // barHeight is now consistently Float
+                end = Offset(x, size.height / 2f + barHeight / 2f),   // barHeight is now consistently Float
+                strokeWidth = barWidth * 0.6f,
+                cap = StrokeCap.Round
+            )
         }
     }
 }
