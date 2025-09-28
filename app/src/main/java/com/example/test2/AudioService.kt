@@ -1,11 +1,18 @@
 package com.example.test2
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
-import android.media.MediaPlayer
+import android.content.res.AssetFileDescriptor // Added
+import android.content.res.Resources // Added
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
+
 import android.util.Log
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
