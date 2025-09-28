@@ -19,16 +19,21 @@ import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer as VLCMediaPlayer // Alias for clarity
 import java.io.IOException // Added
 
-class AudioService : Service(), MediaPlayer.OnPreparedListener, MediaPlayer.OnErrorListener, MediaPlayer.OnCompletionListener {
+class AudioService : Service() {
 
-    private var mediaPlayer: MediaPlayer? = null
+    private var vlcMediaPlayer: VLCMediaPlayer? = null
+    private var libVLC: LibVLC? = null
     private val binder = AudioBinder()
-    var audioFile: String? = null // Path to the audio file - Made public
+    var audioFile: String? = null // This will be the URI String e.g., "android.resource://..."
+    private var actualDuration: Int = 0
+    private var currentAfd: AssetFileDescriptor? = null // Keep reference to current AFD
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     companion object {
         const val ACTION_PLAY = "com.example.test2.ACTION_PLAY"
         const val ACTION_PAUSE = "com.example.test2.ACTION_PAUSE"
-        const val ACTION_STOP = "com.example.test2.ACTION_STOP" // Optional: if you need a stop action
+        const val ACTION_STOP = "com.example.test2.ACTION_STOP"
         const val EXTRA_AUDIO_FILE = "com.example.test2.EXTRA_AUDIO_FILE"
     }
 
