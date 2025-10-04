@@ -378,7 +378,7 @@ fun AudiobookPlayer(
                                     audioService.resumeAudio()
                                 } else {
                                     // No audio loaded, load and play from start
-                                    val rawAudioUri = Uri.parse("android.resource://${context.packageName}/${R.raw.michael}")
+                                    val rawAudioUri = Uri.parse("android.resource://${context.packageName}/${R.raw.micheal}")//....
                                     Log.d("AudioPlayerControls", "Attempting to play URI: ${rawAudioUri.toString()}")
                                     val playIntent = Intent(context, AudioService::class.java).apply {
                                         action = AudioService.ACTION_PLAY
