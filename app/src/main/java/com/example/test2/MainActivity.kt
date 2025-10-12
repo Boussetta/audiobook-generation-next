@@ -586,14 +586,23 @@ fun AudiobookPlayer(
 }
 
 @Composable
-fun AudioWaveform(
+fun InteractiveAudioWaveform(
     isPlaying: Boolean,
     progress: Float,
+    onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val animatedValues = remember { List(50) { mutableStateOf(Random.nextFloat()) } }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragProgress by remember { mutableStateOf(progress) }
 
-    // Optimized animation - reduced frequency to improve performance
+    // Update drag progress when not dragging
+    LaunchedEffect(progress) {
+        if (!isDragging) {
+            dragProgress = progress
+        }
+    }
+
     LaunchedEffect(isPlaying) {
         while (isPlaying) {
             animatedValues.forEach { value ->
@@ -603,9 +612,36 @@ fun AudioWaveform(
         }
     }
 
-    Canvas(modifier = modifier) {
+    Canvas(
+        modifier = modifier
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { offset ->
+                        val tapProgress = (offset.x / size.width).coerceIn(0f, 1f)
+                        onSeek(tapProgress)
+                    }
+                )
+            }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        val newProgress = (offset.x / size.width).coerceIn(0f, 1f)
+                        dragProgress = newProgress
+                    },
+                    onDragEnd = {
+                        isDragging = false
+                        onSeek(dragProgress)
+                    }
+                ) { change, _ ->
+                    val newProgress = (change.position.x / size.width).coerceIn(0f, 1f)
+                    dragProgress = newProgress
+                }
+            }
+    ) {
         val barWidth = size.width / animatedValues.size
-        val progressWidth = size.width * progress
+        val currentProgress = if (isDragging) dragProgress else progress
+        val progressWidth = size.width * currentProgress
 
         animatedValues.forEachIndexed { index, animatedValue ->
             val barHeight = if (isPlaying) {
@@ -618,12 +654,30 @@ fun AudioWaveform(
             val x = index * barWidth + barWidth / 2
             val isInProgress = x <= progressWidth
 
+            // Enhanced visual feedback for interactive waveform
+            val barColor = when {
+                isInProgress && isDragging -> Color(0xFF2E7D32) // Darker green when dragging
+                isInProgress -> Color(0xFF4CAF50) // Green for played portion
+                else -> Color(0xFFE0E0E0) // Gray for unplayed portion
+            }
+
             drawLine(
-                color = if (isInProgress) Color(0xFF4CAF50) else Color(0xFFE0E0E0),
-                start = Offset(x, size.height / 2f - barHeight / 2f), // barHeight is now consistently Float
-                end = Offset(x, size.height / 2f + barHeight / 2f),   // barHeight is now consistently Float
+                color = barColor,
+                start = Offset(x, size.height / 2f - barHeight / 2f),
+                end = Offset(x, size.height / 2f + barHeight / 2f),
                 strokeWidth = barWidth * 0.6f,
                 cap = StrokeCap.Round
+            )
+        }
+
+        // Draw a subtle progress indicator line when dragging
+        if (isDragging) {
+            drawLine(
+                color = Color(0xFF1976D2),
+                start = Offset(progressWidth, 0f),
+                end = Offset(progressWidth, size.height),
+                strokeWidth = 3.dp.toPx(),
+                alpha = 0.8f
             )
         }
     }
