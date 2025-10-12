@@ -12,12 +12,16 @@ import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +36,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -153,14 +158,35 @@ fun AudiobookPlayer(
     var currentPlaybackPosition by remember { mutableStateOf(0) }
     var totalDuration by remember { mutableStateOf(0) }
     var isPlayingState by remember { mutableStateOf(audioService?.isPlaying ?: false) }
-    var audioFileName by remember { mutableStateOf("Audio File") }
+    var audioFileName by remember { mutableStateOf("Select Audio File") }
+    var selectedAudioUri by remember { mutableStateOf<Uri?>(null) }
+
+    // Audio file picker launcher
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            selectedAudioUri = it
+            // Extract filename from URI
+            val cursor = context.contentResolver.query(it, null, null, null, null)
+            cursor?.use { c ->
+                if (c.moveToFirst()) {
+                    val displayNameIndex = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (displayNameIndex != -1) {
+                        audioFileName = c.getString(displayNameIndex) ?: "Selected Audio"
+                    }
+                }
+            }
+            Log.d("AudioPicker", "Selected audio file: $audioFileName")
+        }
+    }
 
     // Get audio file name from service
     LaunchedEffect(audioService) {
         audioService?.let { service ->
-            // You'll need to add a method to your AudioService to get the current file name
-            // audioFileName = service.getCurrentFileName() ?: "Audio File"
-            audioFileName = "michael" // For now, using the file name from R.raw.michael
+            if (audioFileName == "Select Audio File" || audioFileName == "Audio File") {
+                audioFileName = "michael" // Default file name
+            }
         }
     }
 
@@ -168,12 +194,12 @@ fun AudiobookPlayer(
         isPlayingState = audioService?.isPlaying ?: false
     }
 
-    // Optimized position update - reduced frequency to improve performance
+    // Optimized position update
     LaunchedEffect(isServiceBound, isPlayingState) {
         while (isServiceBound && isPlayingState && audioService != null) {
             currentPlaybackPosition = audioService.currentPosition
             totalDuration = audioService.duration
-            delay(500) // Reduced from 1000ms to 500ms for smoother updates
+            delay(500)
         }
         if(isServiceBound && audioService != null && !isPlayingState) {
             currentPlaybackPosition = audioService.currentPosition
@@ -184,9 +210,9 @@ fun AudiobookPlayer(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(top = 24.dp) // Add top padding to account for status bar
+            .padding(top = 24.dp)
     ) {
-        // Main Content - removed TopAppBar
+        // Main Content
         Column(
             modifier = Modifier
                 .fillMaxSize()
