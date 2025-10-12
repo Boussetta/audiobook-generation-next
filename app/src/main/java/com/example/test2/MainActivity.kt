@@ -251,7 +251,29 @@ fun AudiobookPlayer(
                     }
                 }
             }
-    
+
+            if (hasAudioPermission) {
+                // File picker button
+                Button(
+                    onClick = {
+                        audioPickerLauncher.launch("audio/*")
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFF9800)
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Select Audio File", color = Color.White)
+                }
+            }
 
             if (isServiceBound && audioService != null && hasAudioPermission) {
                 // Book Cover
@@ -261,7 +283,7 @@ fun AudiobookPlayer(
                         .shadow(12.dp, RoundedCornerShape(16.dp)),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFE8742F) // Orange background like the reference
+                        containerColor = Color(0xFFE8742F)
                     )
                 ) {
                     Box(
@@ -274,7 +296,7 @@ fun AudiobookPlayer(
                         ) {
                             // Display audio file name instead of "COMEDY LESSONS"
                             Text(
-                                text = audioFileName.uppercase().replace("_", " "),
+                                text = audioFileName.uppercase().replace("_", " ").take(20),
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.Black,
                                 color = Color.White,
@@ -308,7 +330,7 @@ fun AudiobookPlayer(
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                // Episode Title - using audio file name
+                // Episode Title
                 Text(
                     text = audioFileName.replace("_", " ").split(" ")
                         .joinToString(" ") { it.replaceFirstChar { char -> char.uppercase() } },
