@@ -430,7 +430,7 @@ fun AudiobookPlayer(
                                     audioService.resumeAudio()
                                 } else {
                                     // Use selected file or default
-                                    val audioUri = selectedAudioUri ?: Uri.parse("android.resource://${context.packageName}/${R.raw.michael}")
+                                    val audioUri = selectedAudioUri ?: Uri.parse("android.resource://${context.packageName}/${R.raw.micheal}")
                                     Log.d("AudioPlayerControls", "Attempting to play URI: $audioUri")
                                     val playIntent = Intent(context, AudioService::class.java).apply {
                                         action = AudioService.ACTION_PLAY
