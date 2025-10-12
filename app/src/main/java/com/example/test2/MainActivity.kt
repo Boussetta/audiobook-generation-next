@@ -351,16 +351,20 @@ fun AudiobookPlayer(
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                // Audio Waveform Visualization
-                AudioWaveform(
+                // Interactive Audio Waveform
+                InteractiveAudioWaveform(
                     isPlaying = isPlayingState,
                     progress = if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f,
+                    onSeek = { progress ->
+                        val seekPosition = (progress * totalDuration).toInt()
+                        audioService.seekTo(seekPosition)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(80.dp)
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Time Progress
                 Row(
@@ -386,7 +390,7 @@ fun AudiobookPlayer(
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Skip backward 10s (with text label)
+                    // Skip backward 10s
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -403,7 +407,7 @@ fun AudiobookPlayer(
                                 tint = Color.Black,
                                 modifier = Modifier
                                     .size(28.dp)
-                                    .graphicsLayer(scaleX = -1f) // Flip horizontally
+                                    .graphicsLayer(scaleX = -1f)
                             )
                         }
                         Text(
@@ -425,12 +429,12 @@ fun AudiobookPlayer(
                                     // Audio is already loaded, just resume
                                     audioService.resumeAudio()
                                 } else {
-                                    // No audio loaded, load and play from start
-                                    val rawAudioUri = Uri.parse("android.resource://${context.packageName}/${R.raw.micheal}")//....
-                                    Log.d("AudioPlayerControls", "Attempting to play URI: ${rawAudioUri.toString()}")
+                                    // Use selected file or default
+                                    val audioUri = selectedAudioUri ?: Uri.parse("android.resource://${context.packageName}/${R.raw.michael}")
+                                    Log.d("AudioPlayerControls", "Attempting to play URI: $audioUri")
                                     val playIntent = Intent(context, AudioService::class.java).apply {
                                         action = AudioService.ACTION_PLAY
-                                        putExtra(AudioService.EXTRA_AUDIO_FILE, rawAudioUri.toString())
+                                        putExtra(AudioService.EXTRA_AUDIO_FILE, audioUri.toString())
                                     }
                                     context.startService(playIntent)
                                 }
@@ -448,7 +452,7 @@ fun AudiobookPlayer(
                         )
                     }
 
-                    // Fast forward 10s (with text label)
+                    // Fast forward 10s
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -477,7 +481,7 @@ fun AudiobookPlayer(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // About section with dummy data
+                // About section
                 Column(
                     modifier = Modifier.fillMaxWidth()
                 ) {
