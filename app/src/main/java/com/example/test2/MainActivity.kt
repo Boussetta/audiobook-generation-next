@@ -12,16 +12,10 @@ import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,39 +25,45 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import com.example.test2.ui.theme.Test2Theme
 import kotlinx.coroutines.delay
 import kotlin.math.sin
 import kotlin.random.Random
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 
 class MainActivity : ComponentActivity() {
-
     private var audioService: AudioService? = null
     private var isServiceBound by mutableStateOf(false)
-    private var hasAudioPermission by mutableStateOf(false)
+    var hasAudioPermission by mutableStateOf(false)
+        private set
 
     private val connection = object : ServiceConnection {
-        override fun onServiceConnected(className: ComponentName, service: IBinder) {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as AudioService.AudioBinder
             audioService = binder.getService()
             isServiceBound = true
             Log.d("MainActivity", "AudioService connected")
         }
 
-        override fun onServiceDisconnected(arg0: ComponentName) {
+        override fun onServiceDisconnected(name: ComponentName?) {
             audioService = null
             isServiceBound = false
             Log.d("MainActivity", "AudioService disconnected")
@@ -110,483 +110,401 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             Test2Theme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Color.White
-                ) {
-                    AudiobookPlayer(
-                        audioService = audioService,
-                        isServiceBound = isServiceBound,
-                        hasAudioPermission = hasAudioPermission,
-                        onRequestPermission = { checkAndRequestAudioPermission() }
-                    )
-                }
+                MainScreen(
+                    audioService = audioService,
+                    isServiceBound = isServiceBound,
+                    hasAudioPermission = hasAudioPermission,
+                    onRequestPermission = { checkAndRequestAudioPermission() }
+                )
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        Intent(this, AudioService::class.java).also { intent ->
-            bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        Log.d("MainActivity", "onStart called - isServiceBound: $isServiceBound")
+        if (!isServiceBound) {
+            Intent(this, AudioService::class.java).also { intent ->
+                bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            }
+            Log.d("MainActivity", "Attempting to bind AudioService")
+        } else {
+            Log.d("MainActivity", "Service already bound, skipping bind")
         }
-        Log.d("MainActivity", "Attempting to bind AudioService")
     }
 
     override fun onStop() {
         super.onStop()
+        // Don't unbind the service in onStop - only unbind in onDestroy
+        // This prevents the service from being destroyed when opening file picker
+        Log.d("MainActivity", "onStop called - keeping service bound")
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        Log.d("MainActivity", "onDestroy called - isServiceBound: $isServiceBound")
         if (isServiceBound) {
             unbindService(connection)
             isServiceBound = false
-            Log.d("MainActivity", "AudioService unbound")
+            Log.d("MainActivity", "AudioService unbound in onDestroy")
         }
     }
 }
 
+private fun formatTime(millis: Int): String {
+    val totalSeconds = millis / 1000
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return String.format("%02d:%02d", minutes, seconds)
+}
+
+data class BottomNavItem(
+    val route: String,
+    val title: String,
+    val icon: ImageVector
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(
+    audioService: AudioService?,
+    isServiceBound: Boolean,
+    hasAudioPermission: Boolean,
+    onRequestPermission: () -> Unit
+) {
+    val navController = rememberNavController()
+
+    val bottomNavItems = listOf(
+        BottomNavItem(
+            route = "library",
+            title = "Library",
+            icon = Icons.Default.Home
+        ),
+        BottomNavItem(
+            route = "player",
+            title = "Player",
+            icon = Icons.Default.PlayArrow
+        )
+    )
+
+    Scaffold(
+        containerColor = Color.White,
+        bottomBar = {
+            NavigationBar(
+                containerColor = Color.White,
+                tonalElevation = 8.dp,
+                modifier = Modifier.height(65.dp)
+            ) {
+                val navBackStackEntry by navController.currentBackStackEntryAsState()
+                val currentDestination = navBackStackEntry?.destination
+
+                bottomNavItems.forEach { item ->
+                    val isSelected = when (item.route) {
+                        "library" -> currentDestination?.route == "library"
+                        "player" -> currentDestination?.route?.startsWith("player") == true
+                        else -> false
+                    }
+
+                    NavigationBarItem(
+                        icon = {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.title
+                            )
+                        },
+                        label = { Text(item.title) },
+                        selected = isSelected,
+                        onClick = {
+                            Log.d("MainScreen", "Bottom nav clicked: ${item.route}")
+                            try {
+                                when (item.route) {
+                                    "library" -> {
+                                        navController.navigate("library") {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                    "player" -> {
+                                        navController.navigate("player/null") {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                }
+                                Log.d("MainScreen", "Navigation completed for: ${item.route}")
+                            } catch (e: Exception) {
+                                Log.e("MainScreen", "Navigation error for ${item.route}", e)
+                            }
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.Black,
+                            selectedTextColor = Color.Black,
+                            unselectedIconColor = Color.Gray,
+                            unselectedTextColor = Color.Gray,
+                            indicatorColor = Color(0xFFE8F5E9)
+                        )
+                    )
+                }
+            }
+        }
+    ) { paddingValues ->
+        Box(modifier = Modifier.padding(paddingValues)) {
+            NavigationGraph(
+                navController = navController,
+                audioService = audioService,
+                isServiceBound = isServiceBound,
+                hasAudioPermission = hasAudioPermission,
+                onRequestPermission = onRequestPermission
+            )
+        }
+    }
+}
+
 @Composable
 fun AudiobookPlayer(
     modifier: Modifier = Modifier,
     audioService: AudioService?,
     isServiceBound: Boolean,
     hasAudioPermission: Boolean,
-    onRequestPermission: () -> Unit
+    onRequestPermission: () -> Unit,
+    initialAudioUri: Uri? = null
 ) {
     val context = LocalContext.current
-    
 
     var currentPlaybackPosition by remember { mutableStateOf(0) }
     var totalDuration by remember { mutableStateOf(0) }
     var isPlayingState by remember { mutableStateOf(audioService?.isPlaying ?: false) }
     var audioFileName by remember { mutableStateOf("Select Audio File") }
-    var selectedAudioUri by remember { mutableStateOf<Uri?>(null) }
+    var hasInitialized by remember { mutableStateOf(false) }
 
-    // Audio file picker launcher
-    val audioPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            selectedAudioUri = it
-            // Extract filename from URI
-            val cursor = context.contentResolver.query(it, null, null, null, null)
-            cursor?.use { c ->
-                if (c.moveToFirst()) {
-                    val displayNameIndex = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    if (displayNameIndex != -1) {
-                        audioFileName = c.getString(displayNameIndex) ?: "Selected Audio"
-                    }
+    // Initialize audio playback only once when URI is provided
+    LaunchedEffect(initialAudioUri, isServiceBound, audioService) {
+        Log.d("AudiobookPlayer", "LaunchedEffect triggered - URI: $initialAudioUri, isServiceBound: $isServiceBound, hasInitialized: $hasInitialized, audioService: ${audioService != null}")
+
+        // Only initialize if we have a valid URI AND haven't initialized yet
+        if (initialAudioUri != null && isServiceBound && !hasInitialized && audioService != null) {
+            hasInitialized = true
+            try {
+                Log.d("AudiobookPlayer", "Starting service with URI in AudiobookPlayer")
+                delay(100)
+                val intent = Intent(context, AudioService::class.java).apply {
+                    action = AudioService.ACTION_PLAY
+                    putExtra(AudioService.EXTRA_AUDIO_FILE, initialAudioUri.toString())
                 }
+                context.startService(intent)
+                Log.d("AudiobookPlayer", "Service started successfully")
+            } catch (e: Exception) {
+                Log.e("AudiobookPlayer", "Error starting service", e)
+                hasInitialized = false
             }
-            Log.d("AudioPicker", "Selected audio file: $audioFileName")
+        } else {
+            Log.d("AudiobookPlayer", "Skipping service start - URI: ${initialAudioUri != null}, Bound: $isServiceBound, Init: $hasInitialized, Service: ${audioService != null}")
         }
     }
 
-    // Get audio file name from service
-    LaunchedEffect(audioService) {
-        audioService?.let { service ->
-            if (audioFileName == "Select Audio File" || audioFileName == "Audio File") {
-                audioFileName = "michael" // Default file name
+    // Update UI state periodically
+    LaunchedEffect(isServiceBound, audioService) {
+        if (!isServiceBound || audioService == null) return@LaunchedEffect
+        try {
+            while (true) {
+                isPlayingState = audioService.isPlaying
+                audioService.getCurrentFileName()?.let { fileName ->
+                    audioFileName = fileName
+                }
+                currentPlaybackPosition = audioService.currentPosition
+                totalDuration = audioService.duration
+                delay(300)
             }
+        } catch (e: Exception) {
+            Log.e("AudiobookPlayer", "Error updating UI state", e)
         }
     }
 
-    LaunchedEffect(audioService?.isPlaying) {
-        isPlayingState = audioService?.isPlaying ?: false
-    }
-
-    // Optimized position update
-    LaunchedEffect(isServiceBound, isPlayingState) {
-        while (isServiceBound && isPlayingState && audioService != null) {
-            currentPlaybackPosition = audioService.currentPosition
-            totalDuration = audioService.duration
-            delay(500)
-        }
-        if(isServiceBound && audioService != null && !isPlayingState) {
-            currentPlaybackPosition = audioService.currentPosition
-            totalDuration = audioService.duration
-        }
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(top = 24.dp)
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = Color.White
     ) {
-        // Main Content
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
             if (!hasAudioPermission) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFF5F5F5)
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            "Audio Permission Required",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp,
-                            color = Color.Black
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = onRequestPermission,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Black
-                            )
-                        ) {
-                            Text("Grant Permission", color = Color.White)
-                        }
-                    }
-                }
+                PermissionCard(onRequestPermission = onRequestPermission)
+                return@Column
             }
 
-            if (hasAudioPermission) {
-                // File picker button
-                Button(
-                    onClick = {
-                        audioPickerLauncher.launch("audio/*")
+            if (isServiceBound && audioService != null) {
+                PlayerContent(
+                    audioFileName = audioFileName,
+                    isPlayingState = isPlayingState,
+                    currentPlaybackPosition = currentPlaybackPosition,
+                    totalDuration = totalDuration,
+                    onPlayPause = {
+                        if (audioService.isPlaying) {
+                            audioService.pauseAudio()
+                        } else {
+                            audioService.resumeAudio()
+                        }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFF9800)
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Select Audio File", color = Color.White)
-                }
-            }
-
-            if (isServiceBound && audioService != null && hasAudioPermission) {
-                // Book Cover
-                Card(
-                    modifier = Modifier
-                        .size(280.dp, 350.dp)
-                        .shadow(12.dp, RoundedCornerShape(16.dp)),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFE8742F)
-                    )
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            // Display audio file name instead of "COMEDY LESSONS"
-                            Text(
-                                text = audioFileName.uppercase().replace("_", " ").take(20),
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color.White,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 36.sp
-                            )
-
-                            Spacer(modifier = Modifier.height(24.dp))
-
-                            // Person illustration placeholder
-                            Box(
-                                modifier = Modifier
-                                    .size(120.dp)
-                                    .background(
-                                        Color.White.copy(alpha = 0.2f),
-                                        CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(60.dp),
-                                    tint = Color.White
-                                )
-                            }
-                        }
-                    }
-                    
-                }
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                // Episode Title
-                Text(
-                    text = audioFileName.replace("_", " ").split(" ")
-                        .joinToString(" ") { it.replaceFirstChar { char -> char.uppercase() } },
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Black,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "akrem bachta",
-                    fontSize = 14.sp,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                // Interactive Audio Waveform
-                InteractiveAudioWaveform(
-                    isPlaying = isPlayingState,
-                    progress = if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f,
-                    onSeek = { progress ->
-                        val seekPosition = (progress * totalDuration).toInt()
-                        audioService.seekTo(seekPosition)
+                    onSeek = { audioService.seekTo(it) },
+                    onSkipForward = {
+                        val newPosition = (audioService.currentPosition + 10000).coerceAtMost(audioService.duration)
+                        audioService.seekTo(newPosition)
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp)
+                    onSkipBackward = {
+                        val newPosition = (audioService.currentPosition - 10000).coerceAtLeast(0)
+                        audioService.seekTo(newPosition)
+                    }
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Time Progress
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = formatTime(currentPlaybackPosition),
-                        fontSize = 12.sp,
-                        color = Color.Gray
-                    )
-                    Text(
-                        text = formatTime(totalDuration),
-                        fontSize = 12.sp,
-                        color = Color.Gray
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                // Control Buttons
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Skip backward 10s
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        IconButton(
-                            onClick = {
-                                val newPosition = (currentPlaybackPosition - 10000).coerceAtLeast(0)
-                                audioService.seekTo(newPosition)
-                            },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Skip back 10 seconds",
-                                tint = Color.Black,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .graphicsLayer(scaleX = -1f)
-                            )
-                        }
-                        Text(
-                            text = "10s",
-                            fontSize = 12.sp,
-                            color = Color.Gray,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    // Play/Pause Button
-                    FloatingActionButton(
-                        onClick = {
-                            if (audioService.isPlaying) {
-                                audioService.pauseAudio()
-                            } else {
-                                // Check if audio is already prepared, if so just resume
-                                if (audioService.duration > 0) {
-                                    // Audio is already loaded, just resume
-                                    audioService.resumeAudio()
-                                } else {
-                                    // Use selected file or default
-                                    val audioUri = selectedAudioUri ?: Uri.parse("android.resource://${context.packageName}/${R.raw.micheal}")
-                                    Log.d("AudioPlayerControls", "Attempting to play URI: $audioUri")
-                                    val playIntent = Intent(context, AudioService::class.java).apply {
-                                        action = AudioService.ACTION_PLAY
-                                        putExtra(AudioService.EXTRA_AUDIO_FILE, audioUri.toString())
-                                    }
-                                    context.startService(playIntent)
-                                }
-                            }
-                            isPlayingState = !audioService.isPlaying
-                        },
-                        modifier = Modifier.size(72.dp),
-                        containerColor = Color.Black,
-                        contentColor = Color.White
-                    ) {
-                        Icon(
-                            imageVector = if (isPlayingState) Icons.Filled.Clear else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlayingState) "Pause" else "Play",
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-
-                    // Fast forward 10s
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        IconButton(
-                            onClick = {
-                                val newPosition = (currentPlaybackPosition + 10000).coerceAtMost(totalDuration)
-                                audioService.seekTo(newPosition)
-                            },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Skip forward 10 seconds",
-                                tint = Color.Black,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Text(
-                            text = "10s",
-                            fontSize = 12.sp,
-                            color = Color.Gray,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // About section
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "About this episode",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.Black,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFFF8F9FA)
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                text = "Episode Description",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.Black,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-
-                            Text(
-                                text = "Join us for an engaging discussion about comedy, storytelling, and the art of making people laugh. In this episode, we explore different comedic techniques, timing, and how humor can be used as a powerful tool for connection and communication.",
-                                fontSize = 13.sp,
-                                color = Color(0xFF666666),
-                                lineHeight = 18.sp
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "Duration",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color.Gray
-                                    )
-                                    Text(
-                                        text = formatTime(totalDuration),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.Black
-                                    )
-                                }
-
-                                Column(
-                                    horizontalAlignment = Alignment.End
-                                ) {
-                                    Text(
-                                        text = "Release Date",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color.Gray
-                                    )
-                                    Text(
-                                        text = "Sept 19, 2025",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.Black
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (!hasAudioPermission) {
-                // Permission UI already shown above
             } else {
-                // Loading state
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        CircularProgressIndicator(
-                            color = Color.Black
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Loading...",
-                            color = Color.Gray
-                        )
-                    }
-                }
+                LoadingIndicator()
             }
         }
     }
 }
 
 @Composable
-fun InteractiveAudioWaveform(
+fun PlayerContent(
+    audioFileName: String,
+    isPlayingState: Boolean,
+    currentPlaybackPosition: Int,
+    totalDuration: Int,
+    onPlayPause: () -> Unit,
+    onSeek: (Int) -> Unit,
+    onSkipForward: () -> Unit,
+    onSkipBackward: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .size(220.dp, 280.dp)
+            .shadow(12.dp, RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFE8742F))
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = audioFileName.uppercase().replace("_", " ").take(20),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 28.sp
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Box(
+                    modifier = Modifier.size(90.dp).background(Color.White.copy(alpha = 0.2f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        modifier = Modifier.size(45.dp),
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    Text(
+        text = audioFileName.replace("_", " ").split(" ").joinToString(" ") { it.replaceFirstChar { char -> char.uppercase() } },
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color.Black,
+        textAlign = TextAlign.Center
+    )
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    Text(
+        text = "akrem bachta",
+        fontSize = 13.sp,
+        color = Color.Gray,
+        textAlign = TextAlign.Center
+    )
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // Animated Waveform with progress tracking
+    val progress = if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f
+    AnimatedWaveform(
+        isPlaying = isPlayingState,
+        progress = progress,
+        onSeek = { seekProgress ->
+            val seekPosition = (seekProgress * totalDuration).toInt()
+            onSeek(seekPosition)
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+    )
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text = formatTime(currentPlaybackPosition), fontSize = 12.sp, color = Color.Gray)
+        Text(text = formatTime(totalDuration), fontSize = 12.sp, color = Color.Gray)
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // Playback controls with skip buttons
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onSkipBackward, modifier = Modifier.size(48.dp)) {
+            Icon(
+                imageVector = Icons.Default.Replay10,
+                contentDescription = "Skip back 10 seconds",
+                modifier = Modifier.size(32.dp),
+                tint = Color.Black
+            )
+        }
+
+        IconButton(onClick = onPlayPause, modifier = Modifier.size(64.dp)) {
+            Icon(
+                imageVector = if (isPlayingState) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (isPlayingState) "Pause" else "Play",
+                modifier = Modifier.fillMaxSize(),
+                tint = Color.Black
+            )
+        }
+
+        IconButton(onClick = onSkipForward, modifier = Modifier.size(48.dp)) {
+            Icon(
+                imageVector = Icons.Default.Forward10,
+                contentDescription = "Skip forward 10 seconds",
+                modifier = Modifier.size(32.dp),
+                tint = Color.Black
+            )
+        }
+    }
+}
+
+@Composable
+fun AnimatedWaveform(
     isPlaying: Boolean,
     progress: Float,
     onSeek: (Float) -> Unit,
@@ -647,18 +565,16 @@ fun InteractiveAudioWaveform(
             val barHeight = if (isPlaying) {
                 (animatedValue.value * 0.7f + 0.3f) * size.height
             } else {
-                // Ensure all literals are floats (e.g., 0.3f) and sin input is float
                 (sin(index * 0.3f) * 0.3f + 0.5f) * size.height * 0.6f
             }
 
             val x = index * barWidth + barWidth / 2
             val isInProgress = x <= progressWidth
 
-            // Enhanced visual feedback for interactive waveform
             val barColor = when {
-                isInProgress && isDragging -> Color(0xFF2E7D32) // Darker green when dragging
-                isInProgress -> Color(0xFF4CAF50) // Green for played portion
-                else -> Color(0xFFE0E0E0) // Gray for unplayed portion
+                isInProgress && isDragging -> Color(0xFF2E7D32)
+                isInProgress -> Color(0xFF4CAF50)
+                else -> Color(0xFFE0E0E0)
             }
 
             drawLine(
@@ -670,7 +586,6 @@ fun InteractiveAudioWaveform(
             )
         }
 
-        // Draw a subtle progress indicator line when dragging
         if (isDragging) {
             drawLine(
                 color = Color(0xFF1976D2),
@@ -683,27 +598,30 @@ fun InteractiveAudioWaveform(
     }
 }
 
-fun formatTime(ms: Int): String {
-    val totalSeconds = ms / 1000
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format("%02d:%02d", minutes, seconds)
+@Composable
+fun PermissionCard(onRequestPermission: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Permission Required", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("This app needs permission to access your audio files to play them.", textAlign = TextAlign.Center)
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(onClick = onRequestPermission) {
+                Text("Grant Permission")
+            }
+        }
+    }
 }
 
-@Preview(showBackground = true)
 @Composable
-fun DefaultPreview() {
-    Test2Theme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White
-        ) {
-            AudiobookPlayer(
-                audioService = null,
-                isServiceBound = false,
-                hasAudioPermission = true,
-                onRequestPermission = {}
-            )
-        }
+fun LoadingIndicator() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
     }
 }
