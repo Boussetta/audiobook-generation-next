@@ -13,7 +13,7 @@
          For Android 13 (API 33) and above, use READ_MEDIA_AUDIO. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -40,7 +40,10 @@
         <service
             android:name=".AudioService"
             android:enabled="true"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+
             <!-- If you need the service to be accessible by other apps, set exported to true,
                  but for a background audio player typically controlled by its own app, false is safer. -->
             <!-- For Android 12 (API 31) and above, you might need to specify foregroundServiceType if
