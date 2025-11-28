@@ -1,10 +1,12 @@
 package com.example.test2
 
 import android.content.Intent
-import android.net.Uri
+import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -12,13 +14,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import android.util.Log
 
 sealed class Screen(val route: String) {
-    object Player : Screen("player/{audioUri}") {
-        fun createRoute(audioUri: String) = "player/$audioUri"
-    }
     object Library : Screen("library")
+    object Player : Screen("player/{audioUri}")
 }
 
 @Composable
@@ -27,44 +26,33 @@ fun NavigationGraph(
     audioService: AudioService?,
     isServiceBound: Boolean,
     hasAudioPermission: Boolean,
-    onRequestPermission: () -> Unit
+    onRequestPermission: () -> Unit,
+    audioBooks: List<AudioBook>,
+    onAddAudioBook: (AudioBook) -> Unit,
+    onDeleteAudioBook: (AudioBook) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            Log.d("NavigationGraph", "Destination changed to: ${destination.route}")
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+        }
+    }
 
     NavHost(
         navController = navController,
         startDestination = Screen.Library.route
     ) {
-        composable(
-            route = "player/{audioUri}",
-            arguments = listOf(
-                navArgument("audioUri") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                }
-            )
-        ) { backStackEntry ->
-            val audioUriString = backStackEntry.arguments?.getString("audioUri")
-            val audioUri = if (audioUriString != null && audioUriString != "null") {
-                Uri.parse(Uri.decode(audioUriString))
-            } else {
-                null
-            }
-
-            // Don't pass initialAudioUri - service already started
-            AudiobookPlayer(
-                audioService = audioService,
-                isServiceBound = isServiceBound,
-                hasAudioPermission = hasAudioPermission,
-                onRequestPermission = onRequestPermission,
-                initialAudioUri = null
-            )
-        }
-
         composable(Screen.Library.route) {
             LibraryScreen(
+                audioBooks = audioBooks,
+                onAddAudioBook = onAddAudioBook,
+                onDeleteAudioBook = onDeleteAudioBook,
                 onAudioBookClick = { audioBook ->
                     Log.d("NavigationGraph", "Audiobook clicked: ${audioBook.title}")
                     audioBook.audioUri?.let { uri ->
@@ -80,7 +68,7 @@ fun NavigationGraph(
                                 context.startService(playIntent)
                                 Log.d("NavigationGraph", "Service started successfully")
 
-                                // Wait a bit for service to initialize
+                                // Small delay to ensure service processes the intent
                                 delay(200)
 
                                 // Navigate to player
@@ -96,6 +84,26 @@ fun NavigationGraph(
                         }
                     } ?: Log.e("NavigationGraph", "Audio URI is null!")
                 }
+            )
+        }
+
+        composable(
+            route = "player/{audioUri}",
+            arguments = listOf(
+                navArgument("audioUri") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            // The audio is already playing via service, just show the player UI
+            AudiobookPlayer(
+                audioService = audioService,
+                isServiceBound = isServiceBound,
+                hasAudioPermission = hasAudioPermission,
+                onRequestPermission = onRequestPermission,
+                initialAudioUri = null // Don't restart playback
             )
         }
     }
