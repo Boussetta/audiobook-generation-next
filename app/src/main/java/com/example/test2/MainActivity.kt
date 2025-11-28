@@ -37,8 +37,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.test2.ui.theme.Test2Theme
@@ -135,8 +133,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Don't unbind the service in onStop - only unbind in onDestroy
-        // This prevents the service from being destroyed when opening file picker
         Log.d("MainActivity", "onStop called - keeping service bound")
     }
 
@@ -173,7 +169,7 @@ fun MainScreen(
     onRequestPermission: () -> Unit
 ) {
     val navController = rememberNavController()
-
+    var audioBooks by remember { mutableStateOf<List<AudioBook>>(emptyList()) }
     val bottomNavItems = listOf(
         BottomNavItem(
             route = "library",
@@ -215,31 +211,24 @@ fun MainScreen(
                         label = { Text(item.title) },
                         selected = isSelected,
                         onClick = {
+                            if (isSelected) {
+                                Log.d("MainScreen", "Already on ${item.route}, skipping")
+                                return@NavigationBarItem
+                            }
+
                             Log.d("MainScreen", "Bottom nav clicked: ${item.route}")
-                            try {
-                                when (item.route) {
-                                    "library" -> {
-                                        navController.navigate("library") {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                    "player" -> {
-                                        navController.navigate("player/null") {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
+                            when (item.route) {
+                                "library" -> {
+                                    navController.navigate("library") {
+                                        popUpTo("library") { inclusive = false }
+                                        launchSingleTop = true
                                     }
                                 }
-                                Log.d("MainScreen", "Navigation completed for: ${item.route}")
-                            } catch (e: Exception) {
-                                Log.e("MainScreen", "Navigation error for ${item.route}", e)
+                                "player" -> {
+                                    navController.navigate("player/null") {
+                                        launchSingleTop = true
+                                    }
+                                }
                             }
                         },
                         colors = NavigationBarItemDefaults.colors(
@@ -260,7 +249,10 @@ fun MainScreen(
                 audioService = audioService,
                 isServiceBound = isServiceBound,
                 hasAudioPermission = hasAudioPermission,
-                onRequestPermission = onRequestPermission
+                onRequestPermission = onRequestPermission,
+                audioBooks = audioBooks,
+                onAddAudioBook = { book -> audioBooks = audioBooks + book },
+                onDeleteAudioBook = { book -> audioBooks = audioBooks.filter { it.id != book.id } }
             )
         }
     }
@@ -280,33 +272,7 @@ fun AudiobookPlayer(
     var currentPlaybackPosition by remember { mutableStateOf(0) }
     var totalDuration by remember { mutableStateOf(0) }
     var isPlayingState by remember { mutableStateOf(audioService?.isPlaying ?: false) }
-    var audioFileName by remember { mutableStateOf("Select Audio File") }
-    var hasInitialized by remember { mutableStateOf(false) }
-
-    // Initialize audio playback only once when URI is provided
-    LaunchedEffect(initialAudioUri, isServiceBound, audioService) {
-        Log.d("AudiobookPlayer", "LaunchedEffect triggered - URI: $initialAudioUri, isServiceBound: $isServiceBound, hasInitialized: $hasInitialized, audioService: ${audioService != null}")
-
-        // Only initialize if we have a valid URI AND haven't initialized yet
-        if (initialAudioUri != null && isServiceBound && !hasInitialized && audioService != null) {
-            hasInitialized = true
-            try {
-                Log.d("AudiobookPlayer", "Starting service with URI in AudiobookPlayer")
-                delay(100)
-                val intent = Intent(context, AudioService::class.java).apply {
-                    action = AudioService.ACTION_PLAY
-                    putExtra(AudioService.EXTRA_AUDIO_FILE, initialAudioUri.toString())
-                }
-                context.startService(intent)
-                Log.d("AudiobookPlayer", "Service started successfully")
-            } catch (e: Exception) {
-                Log.e("AudiobookPlayer", "Error starting service", e)
-                hasInitialized = false
-            }
-        } else {
-            Log.d("AudiobookPlayer", "Skipping service start - URI: ${initialAudioUri != null}, Bound: $isServiceBound, Init: $hasInitialized, Service: ${audioService != null}")
-        }
-    }
+    var audioFileName by remember { mutableStateOf("No Audio Playing") }
 
     // Update UI state periodically
     LaunchedEffect(isServiceBound, audioService) {
@@ -407,7 +373,9 @@ fun PlayerContent(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Box(
-                    modifier = Modifier.size(90.dp).background(Color.White.copy(alpha = 0.2f), CircleShape),
+                    modifier = Modifier
+                        .size(90.dp)
+                        .background(Color.White.copy(alpha = 0.2f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -424,7 +392,9 @@ fun PlayerContent(
     Spacer(modifier = Modifier.height(20.dp))
 
     Text(
-        text = audioFileName.replace("_", " ").split(" ").joinToString(" ") { it.replaceFirstChar { char -> char.uppercase() } },
+        text = audioFileName.replace("_", " ").split(" ").joinToString(" ") {
+            it.replaceFirstChar { char -> char.uppercase() }
+        },
         fontSize = 18.sp,
         fontWeight = FontWeight.Bold,
         color = Color.Black,
@@ -442,7 +412,6 @@ fun PlayerContent(
 
     Spacer(modifier = Modifier.height(20.dp))
 
-    // Animated Waveform with progress tracking
     val progress = if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f
     AnimatedWaveform(
         isPlaying = isPlayingState,
@@ -468,7 +437,6 @@ fun PlayerContent(
 
     Spacer(modifier = Modifier.height(20.dp))
 
-    // Playback controls with skip buttons
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -514,7 +482,6 @@ fun AnimatedWaveform(
     var isDragging by remember { mutableStateOf(false) }
     var dragProgress by remember { mutableStateOf(progress) }
 
-    // Update drag progress when not dragging
     LaunchedEffect(progress) {
         if (!isDragging) {
             dragProgress = progress
@@ -601,7 +568,9 @@ fun AnimatedWaveform(
 @Composable
 fun PermissionCard(onRequestPermission: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
     ) {
         Column(
@@ -610,7 +579,10 @@ fun PermissionCard(onRequestPermission: () -> Unit) {
         ) {
             Text("Permission Required", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
-            Text("This app needs permission to access your audio files to play them.", textAlign = TextAlign.Center)
+            Text(
+                "This app needs permission to access your audio files to play them.",
+                textAlign = TextAlign.Center
+            )
             Spacer(modifier = Modifier.height(16.dp))
             Button(onClick = onRequestPermission) {
                 Text("Grant Permission")
@@ -621,7 +593,10 @@ fun PermissionCard(onRequestPermission: () -> Unit) {
 
 @Composable
 fun LoadingIndicator() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
         CircularProgressIndicator()
     }
 }
