@@ -1,6 +1,7 @@
 package com.example.test2
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -37,17 +38,22 @@ data class AudioBook(
 @Composable
 fun LibraryScreen(
     modifier: Modifier = Modifier,
+    audioBooks: List<AudioBook>,
+    onAddAudioBook: (AudioBook) -> Unit,
+    onDeleteAudioBook: (AudioBook) -> Unit,
     onAudioBookClick: (AudioBook) -> Unit = {}
 ) {
+    DisposableEffect(Unit) {
+        Log.d("LibraryScreen", "Composed/Entered")
+        onDispose {
+            Log.d("LibraryScreen", "Disposed/Exited")
+        }
+    }
+
     val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf("All Books", "Recent", "Favorites")
     var showAddDialog by remember { mutableStateOf(false) }
-
-    // Dynamic audiobook list (starts empty)
-    var audioBooks by remember {
-        mutableStateOf<List<AudioBook>>(emptyList())
-    }
 
     // Audio file picker launcher
     val audioPickerLauncher = rememberLauncherForActivityResult(
@@ -97,14 +103,16 @@ fun LibraryScreen(
             )
             val randomColor = colors.random()
 
-            // Add to list
-            audioBooks = audioBooks + AudioBook(
-                id = newId,
-                title = cleanTitle,
-                author = "Unknown Author",
-                duration = audioDuration,
-                coverColor = randomColor,
-                audioUri = selectedUri
+            // Add to list via callback
+            onAddAudioBook(
+                AudioBook(
+                    id = newId,
+                    title = cleanTitle,
+                    author = "Unknown Author",
+                    duration = audioDuration,
+                    coverColor = randomColor,
+                    audioUri = selectedUri
+                )
             )
         }
     }
@@ -255,7 +263,7 @@ fun LibraryScreen(
                                 }
                             },
                             onDelete = {
-                                audioBooks = audioBooks.filter { it.id != book.id }
+                                onDeleteAudioBook(book)
                             }
                         )
                     }
