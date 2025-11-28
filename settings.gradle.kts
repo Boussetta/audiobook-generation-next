@@ -16,10 +16,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = uri("https://code.videolan.org/videolan/libvlc-android/-/raw/master/maven/") }
+
     }
 }
 
 rootProject.name = "test2"
 include(":app")
- 
+include(":libvlcjni:libvlc")
+project(":libvlcjni:libvlc").projectDir = file("libvlcjni/libvlc")
