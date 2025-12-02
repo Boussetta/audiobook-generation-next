@@ -12,15 +12,16 @@ pluginManagement {
     }
 }
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
         mavenCentral()
-
+        mavenLocal()
     }
 }
 
 rootProject.name = "test2"
 include(":app")
-include(":libvlcjni:libvlc")
-project(":libvlcjni:libvlc").projectDir = file("libvlcjni/libvlc")
+// Comment out the submodule - you're not using it
+// include(":libvlcjni:libvlc")
+// project(":libvlcjni:libvlc").projectDir = file("libvlcjni/libvlc")
