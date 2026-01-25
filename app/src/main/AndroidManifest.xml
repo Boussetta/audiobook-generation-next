@@ -24,6 +24,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Test2"
+        android:extractNativeLibs="true"
         tools:targetApi="34"> <!-- Adjusted targetApi for FOREGROUND_SERVICE_MEDIA_PLAYBACK -->
         <activity
             android:name=".MainActivity"

@@ -1,6 +1,8 @@
+// Navigation.kt
 package com.example.test2
 
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,7 +31,9 @@ fun NavigationGraph(
     onRequestPermission: () -> Unit,
     audioBooks: List<AudioBook>,
     onAddAudioBook: (AudioBook) -> Unit,
-    onDeleteAudioBook: (AudioBook) -> Unit
+    onDeleteAudioBook: (AudioBook) -> Unit,
+    currentAudiobookUri: Uri?,
+    onCurrentAudiobookChange: (Uri?) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -39,9 +43,7 @@ fun NavigationGraph(
             Log.d("NavigationGraph", "Destination changed to: ${destination.route}")
         }
         navController.addOnDestinationChangedListener(listener)
-        onDispose {
-            navController.removeOnDestinationChangedListener(listener)
-        }
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
     }
 
     NavHost(
@@ -54,35 +56,23 @@ fun NavigationGraph(
                 onAddAudioBook = onAddAudioBook,
                 onDeleteAudioBook = onDeleteAudioBook,
                 onAudioBookClick = { audioBook ->
-                    Log.d("NavigationGraph", "Audiobook clicked: ${audioBook.title}")
                     audioBook.audioUri?.let { uri ->
-                        Log.d("NavigationGraph", "Starting service with URI: $uri")
+                        onCurrentAudiobookChange(uri)
 
                         coroutineScope.launch {
                             try {
-                                // Start the service
                                 val playIntent = Intent(context, AudioService::class.java).apply {
                                     action = AudioService.ACTION_PLAY
                                     putExtra(AudioService.EXTRA_AUDIO_FILE, uri.toString())
                                 }
                                 context.startService(playIntent)
-                                Log.d("NavigationGraph", "Service started successfully")
-
-                                // Small delay to ensure service processes the intent
                                 delay(200)
-
-                                // Navigate to player
-                                Log.d("NavigationGraph", "Navigating to player")
-                                navController.navigate("player/null") {
-                                    launchSingleTop = true
-                                }
-                                Log.d("NavigationGraph", "Navigation completed")
-
+                                navController.navigate("player/null") { launchSingleTop = true }
                             } catch (e: Exception) {
-                                Log.e("NavigationGraph", "Error in audiobook click handler", e)
+                                Log.e("NavigationGraph", "Error starting playback", e)
                             }
                         }
-                    } ?: Log.e("NavigationGraph", "Audio URI is null!")
+                    }
                 }
             )
         }
@@ -96,14 +86,13 @@ fun NavigationGraph(
                     defaultValue = null
                 }
             )
-        ) { backStackEntry ->
-            // The audio is already playing via service, just show the player UI
+        ) {
             AudiobookPlayer(
                 audioService = audioService,
                 isServiceBound = isServiceBound,
                 hasAudioPermission = hasAudioPermission,
                 onRequestPermission = onRequestPermission,
-                initialAudioUri = null // Don't restart playback
+                currentAudioUri = currentAudiobookUri
             )
         }
     }

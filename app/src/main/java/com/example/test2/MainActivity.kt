@@ -15,10 +15,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -26,8 +31,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,13 +48,29 @@ import com.example.test2.ui.theme.Test2Theme
 import kotlinx.coroutines.delay
 import kotlin.math.sin
 import kotlin.random.Random
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+
+// ========= Audible vibes palette (LIGHT + ORANGE) =========
+private val AudibleBg = Color(0xFFF7F3EE)        // warm paper
+private val AudibleCard = Color(0xFFFFFFFF)      // white
+private val AudibleCard2 = Color(0xFFFFFFFF)     // white
+private val AudibleOrange = Color(0xFFF8991D)    // audible-like orange
+private val AudibleOrangeSoft = Color(0xFFFFF1DC)
+private val AudibleText = Color(0xFF141414)
+private val AudibleMuted = Color(0xFF6B6B6B)
+private val AudibleLine = Color(0xFFE8E1D9)
+private val AudibleError = Color(0xFFD32F2F)
+
+sealed class TranscriptionState {
+    object Idle : TranscriptionState()
+    object Loading : TranscriptionState()
+    data class Success(val transcript: String) : TranscriptionState()
+    data class Error(val message: String) : TranscriptionState()
+}
 
 class MainActivity : ComponentActivity() {
     private var audioService: AudioService? = null
     private var isServiceBound by mutableStateOf(false)
+
     var hasAudioPermission by mutableStateOf(false)
         private set
 
@@ -70,13 +91,9 @@ class MainActivity : ComponentActivity() {
 
     private val requestPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted: Boolean ->
-            if (isGranted) {
-                Log.d("MainActivity", "Audio permission granted")
-                hasAudioPermission = true
-            } else {
-                Log.e("MainActivity", "Audio permission denied")
-                hasAudioPermission = false
-            }
+            hasAudioPermission = isGranted
+            if (isGranted) Log.d("MainActivity", "Audio permission granted")
+            else Log.e("MainActivity", "Audio permission denied")
         }
 
     private fun checkAndRequestAudioPermission() {
@@ -85,17 +102,15 @@ class MainActivity : ComponentActivity() {
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
+
         when {
             ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED -> {
-                Log.d("MainActivity", "Audio permission already granted")
                 hasAudioPermission = true
             }
             shouldShowRequestPermissionRationale(permission) -> {
-                Log.d("MainActivity", "Showing permission rationale, then requesting")
                 requestPermissionLauncher.launch(permission)
             }
             else -> {
-                Log.d("MainActivity", "Requesting audio permission")
                 requestPermissionLauncher.launch(permission)
             }
         }
@@ -120,29 +135,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        Log.d("MainActivity", "onStart called - isServiceBound: $isServiceBound")
         if (!isServiceBound) {
             Intent(this, AudioService::class.java).also { intent ->
                 bindService(intent, connection, Context.BIND_AUTO_CREATE)
             }
-            Log.d("MainActivity", "Attempting to bind AudioService")
-        } else {
-            Log.d("MainActivity", "Service already bound, skipping bind")
         }
-    }
-
-    override fun onStop() {
-        super.onStop()
-        Log.d("MainActivity", "onStop called - keeping service bound")
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        Log.d("MainActivity", "onDestroy called - isServiceBound: $isServiceBound")
         if (isServiceBound) {
             unbindService(connection)
             isServiceBound = false
-            Log.d("MainActivity", "AudioService unbound in onDestroy")
         }
     }
 }
@@ -171,26 +175,20 @@ fun MainScreen(
 ) {
     val navController = rememberNavController()
     var audioBooks by remember { mutableStateOf<List<AudioBook>>(emptyList()) }
+    var currentAudiobookUri by remember { mutableStateOf<Uri?>(null) }
+
     val bottomNavItems = listOf(
-        BottomNavItem(
-            route = "library",
-            title = "Library",
-            icon = Icons.Default.Home
-        ),
-        BottomNavItem(
-            route = "player",
-            title = "Player",
-            icon = Icons.Default.PlayArrow
-        )
+        BottomNavItem(route = "library", title = "Library", icon = Icons.Default.Home),
+        BottomNavItem(route = "player", title = "Player", icon = Icons.Default.PlayArrow)
     )
 
     Scaffold(
-        containerColor = Color.White,
+        containerColor = AudibleBg,
         bottomBar = {
             NavigationBar(
-                containerColor = Color.White,
-                tonalElevation = 8.dp,
-                modifier = Modifier.height(65.dp)
+                containerColor = AudibleCard,
+                tonalElevation = 10.dp,
+                modifier = Modifier.height(68.dp)
             ) {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = navBackStackEntry?.destination
@@ -203,41 +201,22 @@ fun MainScreen(
                     }
 
                     NavigationBarItem(
-                        icon = {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.title
-                            )
-                        },
+                        icon = { Icon(item.icon, contentDescription = item.title) },
                         label = { Text(item.title) },
                         selected = isSelected,
                         onClick = {
-                            if (isSelected) {
-                                Log.d("MainScreen", "Already on ${item.route}, skipping")
-                                return@NavigationBarItem
-                            }
-
-                            Log.d("MainScreen", "Bottom nav clicked: ${item.route}")
+                            if (isSelected) return@NavigationBarItem
                             when (item.route) {
-                                "library" -> {
-                                    navController.navigate("library") {
-                                        popUpTo("library") { inclusive = false }
-                                        launchSingleTop = true
-                                    }
-                                }
-                                "player" -> {
-                                    navController.navigate("player/null") {
-                                        launchSingleTop = true
-                                    }
-                                }
+                                "library" -> navController.navigate("library") { launchSingleTop = true }
+                                "player" -> navController.navigate("player/null") { launchSingleTop = true }
                             }
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.Black,
-                            selectedTextColor = Color.Black,
-                            unselectedIconColor = Color.Gray,
-                            unselectedTextColor = Color.Gray,
-                            indicatorColor = Color(0xFFE8F5E9)
+                            selectedIconColor = AudibleOrange,
+                            selectedTextColor = AudibleOrange,
+                            unselectedIconColor = AudibleMuted,
+                            unselectedTextColor = AudibleMuted,
+                            indicatorColor = AudibleOrangeSoft
                         )
                     )
                 }
@@ -253,7 +232,9 @@ fun MainScreen(
                 onRequestPermission = onRequestPermission,
                 audioBooks = audioBooks,
                 onAddAudioBook = { book -> audioBooks = audioBooks + book },
-                onDeleteAudioBook = { book -> audioBooks = audioBooks.filter { it.id != book.id } }
+                onDeleteAudioBook = { book -> audioBooks = audioBooks.filter { it.id != book.id } },
+                currentAudiobookUri = currentAudiobookUri,
+                onCurrentAudiobookChange = { uri: Uri? -> currentAudiobookUri = uri }
             )
         }
     }
@@ -266,7 +247,8 @@ fun AudiobookPlayer(
     isServiceBound: Boolean,
     hasAudioPermission: Boolean,
     onRequestPermission: () -> Unit,
-    initialAudioUri: Uri? = null
+    initialAudioUri: Uri? = null,
+    currentAudioUri: Uri? = null
 ) {
     val context = LocalContext.current
 
@@ -275,32 +257,60 @@ fun AudiobookPlayer(
     var isPlayingState by remember { mutableStateOf(audioService?.isPlaying ?: false) }
     var audioFileName by remember { mutableStateOf("No Audio Playing") }
 
-    // Update UI state periodically
+    // Transcription UI state
+    var transcriptionState by remember { mutableStateOf<TranscriptionState>(TranscriptionState.Idle) }
+    var partialTranscript by remember { mutableStateOf("") }
+
+    // Force retry even if URI doesn't change
+    var transcribeNonce by remember { mutableStateOf(0) }
+    var lastTranscribedKey by remember { mutableStateOf<String?>(null) }
+
+    // Update player UI
     LaunchedEffect(isServiceBound, audioService) {
         if (!isServiceBound || audioService == null) return@LaunchedEffect
-        try {
-            while (true) {
-                isPlayingState = audioService.isPlaying
-                audioService.getCurrentFileName()?.let { fileName ->
-                    audioFileName = fileName
-                }
-                currentPlaybackPosition = audioService.currentPosition
-                totalDuration = audioService.duration
-                delay(300)
+        while (true) {
+            isPlayingState = audioService.isPlaying
+            audioService.getCurrentFileName()?.let { audioFileName = it }
+            currentPlaybackPosition = audioService.currentPosition
+            totalDuration = audioService.duration
+            delay(300)
+        }
+    }
+
+    // ✅ AUTO transcription (runs when current audio changes OR retry)
+    LaunchedEffect(currentAudioUri, transcribeNonce) {
+        val uri = currentAudioUri ?: return@LaunchedEffect
+        val key = uri.toString()
+
+        val alreadyDone = (lastTranscribedKey == key) && (transcriptionState is TranscriptionState.Success)
+        if (alreadyDone) return@LaunchedEffect
+
+        lastTranscribedKey = key
+        partialTranscript = ""
+        transcriptionState = TranscriptionState.Loading
+
+        val result = VoskTranscriber.transcribeAudio(
+            context = context,
+            audioUri = uri,
+            onPartial = { partial ->
+                partialTranscript = partial
             }
-        } catch (e: Exception) {
-            Log.e("AudiobookPlayer", "Error updating UI state", e)
+        )
+
+        transcriptionState = when (result) {
+            is TranscriptionResult.Success -> TranscriptionState.Success(result.transcript)
+            is TranscriptionResult.Error -> TranscriptionState.Error(result.message)
         }
     }
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = Color.White
+        color = AudibleBg
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (!hasAudioPermission) {
@@ -315,11 +325,8 @@ fun AudiobookPlayer(
                     currentPlaybackPosition = currentPlaybackPosition,
                     totalDuration = totalDuration,
                     onPlayPause = {
-                        if (audioService.isPlaying) {
-                            audioService.pauseAudio()
-                        } else {
-                            audioService.resumeAudio()
-                        }
+                        if (audioService.isPlaying) audioService.pauseAudio()
+                        else audioService.resumeAudio()
                     },
                     onSeek = { audioService.seekTo(it) },
                     onSkipForward = {
@@ -329,7 +336,10 @@ fun AudiobookPlayer(
                     onSkipBackward = {
                         val newPosition = (audioService.currentPosition - 10000).coerceAtLeast(0)
                         audioService.seekTo(newPosition)
-                    }
+                    },
+                    transcriptionState = transcriptionState,
+                    partialTranscript = partialTranscript,
+                    onRetry = { transcribeNonce++ }
                 )
             } else {
                 LoadingIndicator()
@@ -347,127 +357,222 @@ fun PlayerContent(
     onPlayPause: () -> Unit,
     onSeek: (Int) -> Unit,
     onSkipForward: () -> Unit,
-    onSkipBackward: () -> Unit
+    onSkipBackward: () -> Unit,
+    transcriptionState: TranscriptionState,
+    partialTranscript: String,
+    onRetry: () -> Unit
 ) {
+    // Cover card (Audible light)
     Card(
         modifier = Modifier
-            .size(220.dp, 280.dp)
-            .shadow(12.dp, RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFE8742F))
+            .fillMaxWidth()
+            .height(220.dp)
+            .shadow(10.dp, RoundedCornerShape(18.dp)),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = AudibleCard2)
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.fillMaxSize().padding(18.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = audioFileName.uppercase().replace("_", " ").take(20),
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 28.sp
-                )
-                Spacer(modifier = Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(90.dp)
-                        .background(Color.White.copy(alpha = 0.2f), CircleShape),
+                        .size(56.dp)
+                        .background(AudibleOrangeSoft, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Person,
+                        imageVector = Icons.Default.GraphicEq,
                         contentDescription = null,
-                        modifier = Modifier.size(45.dp),
-                        tint = Color.White
+                        tint = AudibleOrange,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = audioFileName.replace("_", " ").take(38),
+                        color = AudibleText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 2
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Now playing",
+                        color = AudibleMuted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            // Waveform seek
+            val progress = if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f
+            AnimatedWaveform(
+                isPlaying = isPlayingState,
+                progress = progress,
+                onSeek = { seekProgress ->
+                    val seekPosition = (seekProgress * totalDuration).toInt()
+                    onSeek(seekPosition)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(70.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(text = formatTime(currentPlaybackPosition), fontSize = 12.sp, color = AudibleMuted)
+                Text(text = formatTime(totalDuration), fontSize = 12.sp, color = AudibleMuted)
             }
         }
     }
 
-    Spacer(modifier = Modifier.height(20.dp))
+    Spacer(modifier = Modifier.height(14.dp))
 
-    Text(
-        text = audioFileName.replace("_", " ").split(" ").joinToString(" ") {
-            it.replaceFirstChar { char -> char.uppercase() }
-        },
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color.Black,
-        textAlign = TextAlign.Center
-    )
-
-    Spacer(modifier = Modifier.height(4.dp))
-
-    Text(
-        text = "akrem bachta",
-        fontSize = 13.sp,
-        color = Color.Gray,
-        textAlign = TextAlign.Center
-    )
-
-    Spacer(modifier = Modifier.height(20.dp))
-
-    val progress = if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f
-    AnimatedWaveform(
-        isPlaying = isPlayingState,
-        progress = progress,
-        onSeek = { seekProgress ->
-            val seekPosition = (seekProgress * totalDuration).toInt()
-            onSeek(seekPosition)
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(60.dp)
-    )
-
-    Spacer(modifier = Modifier.height(12.dp))
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = formatTime(currentPlaybackPosition), fontSize = 12.sp, color = Color.Gray)
-        Text(text = formatTime(totalDuration), fontSize = 12.sp, color = Color.Gray)
-    }
-
-    Spacer(modifier = Modifier.height(20.dp))
-
+    // Controls
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onSkipBackward, modifier = Modifier.size(48.dp)) {
+        IconButton(onClick = onSkipBackward, modifier = Modifier.size(52.dp)) {
+            Icon(Icons.Default.Replay10, contentDescription = "Back 10s", tint = AudibleText, modifier = Modifier.size(30.dp))
+        }
+        IconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
             Icon(
-                imageVector = Icons.Default.Replay10,
-                contentDescription = "Skip back 10 seconds",
-                modifier = Modifier.size(32.dp),
-                tint = Color.Black
+                imageVector = if (isPlayingState) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled,
+                contentDescription = "Play/Pause",
+                tint = AudibleOrange,
+                modifier = Modifier.fillMaxSize()
             )
         }
-
-        IconButton(onClick = onPlayPause, modifier = Modifier.size(64.dp)) {
-            Icon(
-                imageVector = if (isPlayingState) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = if (isPlayingState) "Pause" else "Play",
-                modifier = Modifier.fillMaxSize(),
-                tint = Color.Black
-            )
+        IconButton(onClick = onSkipForward, modifier = Modifier.size(52.dp)) {
+            Icon(Icons.Default.Forward10, contentDescription = "Forward 10s", tint = AudibleText, modifier = Modifier.size(30.dp))
         }
+    }
 
-        IconButton(onClick = onSkipForward, modifier = Modifier.size(48.dp)) {
-            Icon(
-                imageVector = Icons.Default.Forward10,
-                contentDescription = "Skip forward 10 seconds",
-                modifier = Modifier.size(32.dp),
-                tint = Color.Black
-            )
+    Spacer(modifier = Modifier.height(14.dp))
+
+    // Transcript UI (auto + scroll)
+    TranscriptPanel(
+        transcriptionState = transcriptionState,
+        partialTranscript = partialTranscript,
+        onRetry = onRetry
+    )
+}
+
+@Composable
+fun TranscriptPanel(
+    transcriptionState: TranscriptionState,
+    partialTranscript: String,
+    onRetry: () -> Unit
+) {
+    val scroll = rememberScrollState()
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = AudibleCard)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.ClosedCaption, contentDescription = null, tint = AudibleOrange)
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Transcript",
+                    color = AudibleText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+
+                IconButton(onClick = onRetry) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Retry", tint = AudibleMuted)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // ✅ Always scroll container (Loading + Success + Error)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 90.dp, max = 240.dp)
+                    .background(Color.Transparent)
+                    .verticalScroll(scroll)
+            ) {
+                when (transcriptionState) {
+                    is TranscriptionState.Idle -> {
+                        Text(
+                            text = "Waiting for audio…",
+                            color = AudibleMuted,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    is TranscriptionState.Loading -> {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = AudibleOrange,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Auto-transcribing…",
+                                    color = AudibleMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+
+                            // ✅ partial transcript scrolls too
+                            if (partialTranscript.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = partialTranscript,
+                                    color = AudibleText,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "Listening…",
+                                    color = AudibleMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+
+                    is TranscriptionState.Success -> {
+                        Text(
+                            text = transcriptionState.transcript,
+                            color = AudibleText,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+
+                    is TranscriptionState.Error -> {
+                        Text(
+                            text = "Error: ${transcriptionState.message}",
+                            color = AudibleError,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // subtle divider
+            Divider(color = AudibleLine)
         }
     }
 }
@@ -484,16 +589,12 @@ fun AnimatedWaveform(
     var dragProgress by remember { mutableStateOf(progress) }
 
     LaunchedEffect(progress) {
-        if (!isDragging) {
-            dragProgress = progress
-        }
+        if (!isDragging) dragProgress = progress
     }
 
     LaunchedEffect(isPlaying) {
         while (isPlaying) {
-            animatedValues.forEach { value ->
-                value.value = Random.nextFloat()
-            }
+            animatedValues.forEach { it.value = Random.nextFloat() }
             delay(200)
         }
     }
@@ -501,27 +602,23 @@ fun AnimatedWaveform(
     Canvas(
         modifier = modifier
             .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { offset ->
-                        val tapProgress = (offset.x / size.width).coerceIn(0f, 1f)
-                        onSeek(tapProgress)
-                    }
-                )
+                detectTapGestures { offset ->
+                    val tapProgress = (offset.x / size.width).coerceIn(0f, 1f)
+                    onSeek(tapProgress)
+                }
             }
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { offset ->
                         isDragging = true
-                        val newProgress = (offset.x / size.width).coerceIn(0f, 1f)
-                        dragProgress = newProgress
+                        dragProgress = (offset.x / size.width).coerceIn(0f, 1f)
                     },
                     onDragEnd = {
                         isDragging = false
                         onSeek(dragProgress)
                     }
                 ) { change, _ ->
-                    val newProgress = (change.position.x / size.width).coerceIn(0f, 1f)
-                    dragProgress = newProgress
+                    dragProgress = (change.position.x / size.width).coerceIn(0f, 1f)
                 }
             }
     ) {
@@ -537,12 +634,11 @@ fun AnimatedWaveform(
             }
 
             val x = index * barWidth + barWidth / 2
-            val isInProgress = x <= progressWidth
+            val inProgress = x <= progressWidth
 
             val barColor = when {
-                isInProgress && isDragging -> Color(0xFF2E7D32)
-                isInProgress -> Color(0xFF4CAF50)
-                else -> Color(0xFFE0E0E0)
+                inProgress -> AudibleOrange
+                else -> AudibleLine
             }
 
             drawLine(
@@ -551,16 +647,6 @@ fun AnimatedWaveform(
                 end = Offset(x, size.height / 2f + barHeight / 2f),
                 strokeWidth = barWidth * 0.6f,
                 cap = StrokeCap.Round
-            )
-        }
-
-        if (isDragging) {
-            drawLine(
-                color = Color(0xFF1976D2),
-                start = Offset(progressWidth, 0f),
-                end = Offset(progressWidth, size.height),
-                strokeWidth = 3.dp.toPx(),
-                alpha = 0.8f
             )
         }
     }
@@ -572,21 +658,25 @@ fun PermissionCard(onRequestPermission: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        colors = CardDefaults.cardColors(containerColor = AudibleCard)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Permission Required", style = MaterialTheme.typography.titleMedium)
+            Text("Permission Required", color = AudibleText, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "This app needs permission to access your audio files to play them.",
-                textAlign = TextAlign.Center
+                "This app needs permission to access your audio files.",
+                textAlign = TextAlign.Center,
+                color = AudibleMuted
             )
             Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onRequestPermission) {
-                Text("Grant Permission")
+            Button(
+                onClick = onRequestPermission,
+                colors = ButtonDefaults.buttonColors(containerColor = AudibleOrange, contentColor = Color.Black)
+            ) {
+                Text("Grant Permission", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -598,6 +688,6 @@ fun LoadingIndicator() {
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator()
+        CircularProgressIndicator(color = AudibleOrange)
     }
 }
