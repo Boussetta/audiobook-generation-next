@@ -1,0 +1,3 @@
+[submodule "libvlcjni"]
+	path = libvlcjni
+	url = https://code.videolan.org/videolan/libvlcjni
