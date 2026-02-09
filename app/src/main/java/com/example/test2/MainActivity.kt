@@ -20,10 +20,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -37,8 +37,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -46,6 +50,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.test2.ui.theme.Test2Theme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -63,7 +70,7 @@ private val AudibleError = Color(0xFFD32F2F)
 sealed class TranscriptionState {
     object Idle : TranscriptionState()
     object Loading : TranscriptionState()
-    data class Success(val transcript: String) : TranscriptionState()
+    data class Success(val lines: List<CaptionLine>) : TranscriptionState()
     data class Error(val message: String) : TranscriptionState()
 }
 
@@ -257,48 +264,91 @@ fun AudiobookPlayer(
     var isPlayingState by remember { mutableStateOf(audioService?.isPlaying ?: false) }
     var audioFileName by remember { mutableStateOf("No Audio Playing") }
 
-    // Transcription UI state
     var transcriptionState by remember { mutableStateOf<TranscriptionState>(TranscriptionState.Idle) }
-    var partialTranscript by remember { mutableStateOf("") }
+    val captionLines = remember { mutableStateListOf<CaptionLine>() }
 
-    // Force retry even if URI doesn't change
+    // ✅ thread-safe playback time for throttling transcriber
+    val playbackMsAtomic = remember { AtomicLong(0L) }
+
+    // Retry / re-transcribe controls
     var transcribeNonce by remember { mutableStateOf(0) }
-    var lastTranscribedKey by remember { mutableStateOf<String?>(null) }
+    var transcribeStartMs by remember { mutableStateOf(0L) }
+
+    // Detect big seeks
+    var lastUiPlayback by remember { mutableStateOf(0) }
+
+    // ✅ session gating (prevents crashes when old job still emits)
+    var transcribeSessionId by remember { mutableStateOf(0) }
 
     // Update player UI
     LaunchedEffect(isServiceBound, audioService) {
         if (!isServiceBound || audioService == null) return@LaunchedEffect
+
         while (true) {
+            val pos = audioService.currentPosition
+            val dur = audioService.duration
+
+            playbackMsAtomic.set(pos.toLong())
+
             isPlayingState = audioService.isPlaying
             audioService.getCurrentFileName()?.let { audioFileName = it }
-            currentPlaybackPosition = audioService.currentPosition
-            totalDuration = audioService.duration
-            delay(300)
+            currentPlaybackPosition = pos
+            totalDuration = dur
+
+            // ✅ Big seek detection (jump > 20s): restart transcription near new time
+            val jump = abs(pos - lastUiPlayback)
+            if (jump > 20_000 && dur > 0) {
+                //  Start transcription slightly AFTER the seek time (less heavy decoding instantly)
+                transcribeStartMs = (pos - 1500).coerceAtLeast(0).toLong()
+
+                //  Delay transcription restart so VLC can stabilize (prevents audio stutter)
+                // We do it by scheduling the restart 800ms later using a nonce bump.
+                // (Nonce bump triggers LaunchedEffect restart.)
+                val currentNonce = transcribeNonce
+                kotlinx.coroutines.GlobalScope.launch {
+                    delay(800)
+                    // only trigger if no newer seek happened
+                    if (transcribeNonce == currentNonce) {
+                        transcribeNonce++
+                    }
+                }
+            }
+
+            lastUiPlayback = pos
+
+            delay(if (isPlayingState) 80 else 140)
         }
     }
 
-    // ✅ AUTO transcription (runs when current audio changes OR retry)
-    LaunchedEffect(currentAudioUri, transcribeNonce) {
+    // Transcription job: restarts on uri change / retry / big seek
+    LaunchedEffect(currentAudioUri, transcribeNonce, transcribeStartMs) {
         val uri = currentAudioUri ?: return@LaunchedEffect
-        val key = uri.toString()
 
-        val alreadyDone = (lastTranscribedKey == key) && (transcriptionState is TranscriptionState.Success)
-        if (alreadyDone) return@LaunchedEffect
+        // ✅ New session
+        transcribeSessionId++
+        val mySession = transcribeSessionId
 
-        lastTranscribedKey = key
-        partialTranscript = ""
+        captionLines.clear()
         transcriptionState = TranscriptionState.Loading
 
         val result = VoskTranscriber.transcribeAudio(
             context = context,
             audioUri = uri,
-            onPartial = { partial ->
-                partialTranscript = partial
+            startAtMs = transcribeStartMs,
+            playbackMsProvider = { playbackMsAtomic.get() },
+            maxAheadMs = 45_000L,
+            onLineAppended = { line ->
+                // ✅ ignore old session emissions
+                if (mySession != transcribeSessionId) return@transcribeAudio
+                captionLines.add(line)
             }
         )
 
+        // ✅ Only apply final state if still current session
+        if (mySession != transcribeSessionId) return@LaunchedEffect
+
         transcriptionState = when (result) {
-            is TranscriptionResult.Success -> TranscriptionState.Success(result.transcript)
+            is TranscriptionResult.Success -> TranscriptionState.Success(result.lines)
             is TranscriptionResult.Error -> TranscriptionState.Error(result.message)
         }
     }
@@ -338,8 +388,11 @@ fun AudiobookPlayer(
                         audioService.seekTo(newPosition)
                     },
                     transcriptionState = transcriptionState,
-                    partialTranscript = partialTranscript,
-                    onRetry = { transcribeNonce++ }
+                    captionLines = captionLines,
+                    onRetry = {
+                        transcribeStartMs = (currentPlaybackPosition - 2000).coerceAtLeast(0).toLong()
+                        transcribeNonce++
+                    }
                 )
             } else {
                 LoadingIndicator()
@@ -359,10 +412,9 @@ fun PlayerContent(
     onSkipForward: () -> Unit,
     onSkipBackward: () -> Unit,
     transcriptionState: TranscriptionState,
-    partialTranscript: String,
+    captionLines: List<CaptionLine>,
     onRetry: () -> Unit
 ) {
-    // Cover card (Audible light)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -372,7 +424,9 @@ fun PlayerContent(
         colors = CardDefaults.cardColors(containerColor = AudibleCard2)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(18.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -407,8 +461,8 @@ fun PlayerContent(
                 }
             }
 
-            // Waveform seek
-            val progress = if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f
+            val progress =
+                if (totalDuration > 0) currentPlaybackPosition.toFloat() / totalDuration.toFloat() else 0f
             AnimatedWaveform(
                 isPlaying = isPlayingState,
                 progress = progress,
@@ -433,7 +487,6 @@ fun PlayerContent(
 
     Spacer(modifier = Modifier.height(14.dp))
 
-    // Controls
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -457,21 +510,80 @@ fun PlayerContent(
 
     Spacer(modifier = Modifier.height(14.dp))
 
-    // Transcript UI (auto + scroll)
-    TranscriptPanel(
+    TranscriptPanelSynced(
         transcriptionState = transcriptionState,
-        partialTranscript = partialTranscript,
-        onRetry = onRetry
+        captionLines = captionLines,
+        playbackMs = currentPlaybackPosition,
+        onRetry = onRetry,
+        onSeek = onSeek
     )
 }
 
+// ---------- Transcript helpers ----------
+
+private fun findActiveLineIndex(lines: List<CaptionLine>, tMs: Long): Int {
+    if (lines.isEmpty()) return -1
+    var lo = 0
+    var hi = lines.lastIndex
+    var ans = -1
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (lines[mid].startMs <= tMs) {
+            ans = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return ans
+}
+
+private fun buildActiveLineAnnotated(line: CaptionLine, tMs: Long): AnnotatedString {
+    val spoken = line.words.takeWhile { it.startMs <= tMs }
+    if (spoken.isEmpty()) return AnnotatedString("…")
+
+    return buildAnnotatedString {
+        spoken.forEachIndexed { idx, w ->
+            val isCurrent = idx == spoken.lastIndex
+            if (isCurrent) {
+                withStyle(
+                    SpanStyle(
+                        background = AudibleOrangeSoft,
+                        fontWeight = FontWeight.Bold
+                    )
+                ) { append(w.word) }
+            } else {
+                append(w.word)
+            }
+            if (idx != spoken.lastIndex) append(" ")
+        }
+    }
+}
+
 @Composable
-fun TranscriptPanel(
+fun TranscriptPanelSynced(
     transcriptionState: TranscriptionState,
-    partialTranscript: String,
-    onRetry: () -> Unit
+    captionLines: List<CaptionLine>,
+    playbackMs: Int,
+    onRetry: () -> Unit,
+    onSeek: (Int) -> Unit
 ) {
-    val scroll = rememberScrollState()
+    val SYNC_OFFSET_MS = 0L
+    val t = playbackMs.toLong() + SYNC_OFFSET_MS
+
+    val activeIndex = remember(captionLines.size, t) {
+        findActiveLineIndex(captionLines, t)
+    }
+
+    val visibleCount = if (activeIndex < 0) 0 else minOf(activeIndex + 1, captionLines.size)
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0) listState.scrollToItem(activeIndex)
+    }
+
+    val maxTranscribedMs = captionLines.lastOrNull()?.endMs ?: 0L
+    val catchingUp = (visibleCount == 0) || (t > maxTranscribedMs + 800)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -483,13 +595,12 @@ fun TranscriptPanel(
                 Icon(Icons.Default.ClosedCaption, contentDescription = null, tint = AudibleOrange)
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Transcript",
+                    text = "Transcript ",
                     color = AudibleText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                     modifier = Modifier.weight(1f)
                 )
-
                 IconButton(onClick = onRetry) {
                     Icon(Icons.Default.Refresh, contentDescription = "Retry", tint = AudibleMuted)
                 }
@@ -497,85 +608,59 @@ fun TranscriptPanel(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // ✅ Always scroll container (Loading + Success + Error)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 90.dp, max = 240.dp)
-                    .background(Color.Transparent)
-                    .verticalScroll(scroll)
-            ) {
-                when (transcriptionState) {
-                    is TranscriptionState.Idle -> {
-                        Text(
-                            text = "Waiting for audio…",
-                            color = AudibleMuted,
-                            fontSize = 13.sp
-                        )
+            when (transcriptionState) {
+                is TranscriptionState.Idle -> Text("Waiting for audio…", color = AudibleMuted, fontSize = 13.sp)
+                is TranscriptionState.Error -> Text("Error: ${transcriptionState.message}", color = AudibleError, fontSize = 13.sp)
+                else -> {
+                    if (catchingUp) {
+                        Text("Transcription catching up… ", color = AudibleMuted, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
 
-                    is TranscriptionState.Loading -> {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = AudibleOrange,
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Auto-transcribing…",
-                                    color = AudibleMuted,
-                                    fontSize = 13.sp
-                                )
-                            }
+                    if (visibleCount == 0) {
+                        Text("…", color = AudibleMuted, fontSize = 14.sp)
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.heightIn(min = 90.dp, max = 240.dp)
+                        ) {
+                            items(visibleCount) { index ->
+                                val line = captionLines[index]
+                                val isActive = index == activeIndex
 
-                            // ✅ partial transcript scrolls too
-                            if (partialTranscript.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(10.dp))
+                                val text = if (isActive) buildActiveLineAnnotated(line, t) else AnnotatedString(line.text)
+
                                 Text(
-                                    text = partialTranscript,
+                                    text = text,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp)
+                                        .background(
+                                            color = if (isActive) AudibleOrangeSoft else Color.Transparent,
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .pointerInput(Unit) {
+                                            detectTapGestures { onSeek(line.startMs.toInt()) }
+                                        },
                                     color = AudibleText,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                     fontSize = 14.sp,
                                     lineHeight = 20.sp
                                 )
-                            } else {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = "Listening…",
-                                    color = AudibleMuted,
-                                    fontSize = 13.sp
-                                )
                             }
                         }
-                    }
-
-                    is TranscriptionState.Success -> {
-                        Text(
-                            text = transcriptionState.transcript,
-                            color = AudibleText,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
-                        )
-                    }
-
-                    is TranscriptionState.Error -> {
-                        Text(
-                            text = "Error: ${transcriptionState.message}",
-                            color = AudibleError,
-                            fontSize = 13.sp
-                        )
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-
-            // subtle divider
             Divider(color = AudibleLine)
         }
     }
 }
+
+// ---------- Waveform + Permission + Loading ----------
 
 @Composable
 fun AnimatedWaveform(
@@ -635,11 +720,7 @@ fun AnimatedWaveform(
 
             val x = index * barWidth + barWidth / 2
             val inProgress = x <= progressWidth
-
-            val barColor = when {
-                inProgress -> AudibleOrange
-                else -> AudibleLine
-            }
+            val barColor = if (inProgress) AudibleOrange else AudibleLine
 
             drawLine(
                 color = barColor,
